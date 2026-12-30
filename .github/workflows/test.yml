@@ -84,5 +84,8 @@ jobs:
         with:
           name: console-browser-evidence
           path: |
-            results/console-desktop.png
-            results/console-mobile.png
+            results/studio-overview.png
+            results/studio-agent.png
+            results/studio-playground.png
+            results/studio-integrations.png
+            results/studio-mobile.png

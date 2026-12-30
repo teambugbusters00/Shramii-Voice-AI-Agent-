@@ -1,5 +1,5 @@
 """Text-simulated repair dispatch; all data is fictional."""
-import json, os, re, sqlite3
+import json, os, re, sqlite3, threading
 from contextlib import contextmanager
 from datetime import date, timedelta, datetime, timezone
 from pathlib import Path
@@ -43,11 +43,13 @@ class State(TypedDict, total=False):
     intent_advisory: Optional[dict]
     result: dict
     replacement: Optional[str]
+    conversation_history: list[dict]
+    session_context: dict
 def now(): return datetime.now(timezone.utc).isoformat()
-def retrieve(q):
+def retrieve(q,entries=None):
     q=q.lower()
     # Deliberate precision-first lexical RAG, no unsupported price guesses.
-    hits=[(sum(k in q for k in e["keywords"]),e) for e in FAQ]
+    hits=[(sum(k in q for k in e["keywords"]),e) for e in (FAQ if entries is None else entries)]
     hits.sort(key=lambda x:x[0],reverse=True)
     return Document(page_content=hits[0][1]["answer"],metadata={"id":hits[0][1]["id"]}) if hits[0][0]>0 else None
 retriever = RunnableLambda(retrieve)
@@ -58,7 +60,7 @@ def fallback(text):
         if re.search(pattern,t):problem=re.split(r"[,;.!]",text)[0].strip()[:240];break
     m=re.search(r"(?:landmark\s*[:=-]?|near|पास|के सामने)\s*([^,;.!]+)",text,re.I)
     if m: landmark=m.group(1).strip()
-    for s,patterns in {"09:00":[r"\b09:00\b",r"\b9\s*am\b",r"सुबह 9"],"11:00":[r"\b11:00\b",r"\b11\s*am\b",r"सुबह 11"],"14:00":[r"\b14:00\b",r"\b2\s*pm\b",r"दोपहर 2"],"16:00":[r"\b16:00\b",r"\b4\s*pm\b",r"शाम 4"]}.items():
+    for s,patterns in {"09:00":[r"\b09:00\b",r"\b9\s*am\b",r"सुबह 9",r"सुबह नौ",r"\bnine am\b"],"11:00":[r"\b11:00\b",r"\b11\s*am\b",r"सुबह 11",r"सुबह ग्यारह",r"\beleven am\b"],"14:00":[r"\b14:00\b",r"\b2\s*pm\b",r"दोपहर 2",r"दोपहर दो",r"\btwo pm\b"],"16:00":[r"\b16:00\b",r"\b4\s*pm\b",r"शाम 4",r"शाम चार",r"\bfour pm\b"]}.items():
         if any(re.search(x,t) for x in patterns):slot=s;break
     urgent=bool(re.search(r"burning smell|smoke|spark|fire|जलने|धुआं|चिंगारी",t))
     unavailable=bool(re.search(r"will not be home|won.t be home|not home|घर पर नहीं|घर नहीं",t))
@@ -66,28 +68,62 @@ def fallback(text):
     ambiguous=bool(re.search(r"maybe|sometime|after lunch|शायद|कभी भी|पता नहीं",t))
     question=text if ("?" in text or "how much" in t or "कितना खर्च" in t or "price" in t) else None
     return Details(problem=problem,landmark=landmark,preferred_slot=slot,urgent=urgent,unavailable=unavailable,opt_out=opt,ambiguous=ambiguous,question=question,language="hi" if re.search(r"[\u0900-\u097f]",text) else "en")
+_public_model_lock=threading.Lock()
+_public_model_calls=0
+def model_budget_available():
+    global _public_model_calls
+    if os.getenv("SHIFTRELAY_PUBLIC_SANDBOX")!="1":return True
+    with _public_model_lock:
+        if _public_model_calls>=40:return False
+        _public_model_calls+=1
+        return True
 PROMPT=ChatPromptTemplate.from_messages([("system","Extract only explicitly stated repair details. Do not invent landmark, slot, problem, or intent. Recognize Hindi and English, opt-out, urgency, unavailability and ambiguity. Use null for missing facts. Slots: 09:00,11:00,14:00,16:00 only."),("human","{text}")])
+def provider_status():
+    return {"groq":bool(os.getenv("GROQ_API_KEY")),"gemini":bool(os.getenv("GEMINI_API_KEY")),"offline":True}
+def select_provider(preference="auto"):
+    configured=provider_status()
+    if preference=="auto":return "groq" if configured["groq"] else ("gemini" if configured["gemini"] else "offline")
+    return preference if configured.get(preference,False) else "offline"
+def gemini_extract(text):
+    import requests
+    model=os.getenv("GEMINI_MODEL","gemini-3.5-flash-lite")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+",model):raise ValueError("Invalid Gemini model")
+    prompt=f"Extract only explicitly stated repair details. Recognize Hindi/English, opt-out, urgency, unavailability, ambiguity. Use null for missing facts. Do not invent a slot or landmark. Customer: {text}"
+    payload={"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"temperature":0,"maxOutputTokens":192,"responseMimeType":"application/json","responseJsonSchema":Details.model_json_schema()}}
+    r=requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",headers={"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Content-Type":"application/json"},json=payload,timeout=14)
+    r.raise_for_status()
+    parts=r.json()["candidates"][0]["content"]["parts"]
+    raw="".join(p.get("text","") for p in parts if not p.get("thought"))
+    return Details.model_validate_json(raw)
 @traceable(name="structured_detail_extraction")
-def extract(text):
+def extract(text,provider="auto"):
     baseline=fallback(text)
     from conversation_policy import token_estimate
     if token_estimate(text)>240:
         baseline.ambiguous=True
         return baseline,"input_budget_exceeded_manual_review"
-    if not os.getenv("GROQ_API_KEY"):
+    selected=select_provider(provider)
+    if selected=="offline":
         return RunnableLambda(fallback).invoke(text), "deterministic_offline"
+    if not model_budget_available():
+        return baseline,"public_process_model_budget_exhausted"
     try:
-        from langchain_groq import ChatGroq
-        model=ChatGroq(model=os.getenv("GROQ_MODEL","openai/gpt-oss-20b"),temperature=0,max_retries=1,max_tokens=192)
-        d=(PROMPT|model.with_structured_output(Details,method="function_calling")).invoke({"text":text})
-        # Never let a model override safety flags; require explicit slot evidence.
+        if selected=="gemini":
+            d=RunnableLambda(gemini_extract).invoke(text)
+            mode="langchain_gemini"
+        else:
+            from langchain_groq import ChatGroq
+            model=ChatGroq(model=os.getenv("GROQ_MODEL","openai/gpt-oss-20b"),temperature=0,max_retries=0,max_tokens=192,timeout=14)
+            d=(PROMPT|model.with_structured_output(Details,method="function_calling")).invoke({"text":text})
+            mode="langchain_groq"
+        # Deterministic safety flags and explicit slot evidence remain authoritative.
         d.urgent |= baseline.urgent;d.unavailable |= baseline.unavailable;d.opt_out |= baseline.opt_out;d.ambiguous |= baseline.ambiguous
         d.preferred_slot=baseline.preferred_slot
         if not baseline.landmark:d.landmark=None
         elif not d.landmark or d.landmark.lower() not in text.lower():d.landmark=baseline.landmark
         if d.problem and d.problem.lower() not in text.lower():d.problem=baseline.problem
         if baseline.question:d.question=baseline.question
-        return d,"langchain_groq"
+        return d,mode
     except Exception:
         return baseline,"model_error_offline_fallback"
 class Store:
@@ -157,12 +193,12 @@ class Store:
         return [dict(zip(("technician_id","date","slot","visit_id","status"),r)) for r in self.q("SELECT technician_id,visit_date,slot,visit_id,status FROM final_schedule ORDER BY technician_id,slot")]
     def persist(self,st):
         self.q("INSERT INTO call_responses VALUES(?,?,?,?,?,?)",(st["event_id"],st["visit_id"],str(st.get("choice")),st.get("detail",""),st["decision"],now()))
-        doc={"event_id":st["event_id"],"visit_id":st["visit_id"],"transcript":[{"speaker":"agent","text":"Press 1 to confirm tomorrow, 2 to cancel, 3 to reschedule."},{"speaker":"customer","text":str(st.get("choice"))},{"speaker":"agent","text":st.get("response","")},{"speaker":"customer","text":st.get("detail","")}],"extracted":st.get("extracted"),"intent_advisory":st.get("intent_advisory"),"decision":st["decision"],"reason":st["reason"],"faq_id":st.get("faq_id"),"faq_answer":st.get("faq_answer"),"requires_human":st["decision"].startswith("human"),"decision_log":st.get("log",[]),"replacement":st.get("replacement"),"timestamp":now()}
+        doc={"event_id":st["event_id"],"visit_id":st["visit_id"],"transcript":[{"speaker":"agent","text":"Press 1 to confirm tomorrow, 2 to cancel, 3 to reschedule."},{"speaker":"customer","text":str(st.get("choice"))},{"speaker":"agent","text":st.get("response","")},{"speaker":"customer","text":st.get("detail","")}],"extracted":st.get("extracted"),"intent_advisory":st.get("intent_advisory"),"decision":st["decision"],"reason":st["reason"],"faq_id":st.get("faq_id"),"faq_answer":st.get("faq_answer"),"requires_human":st["decision"].startswith("human"),"decision_log":st.get("log",[]),"conversation_history":st.get("conversation_history",[]),"session_context":st.get("session_context",{}),"replacement":st.get("replacement"),"timestamp":now()}
         self.q("INSERT INTO audit_outbox(event_id,payload) VALUES(?,?)",(st["event_id"],json.dumps(doc,ensure_ascii=False)))
         return doc
 def event(state,node,**fields):
     return state.get("log",[])+[{"node":node,"at":now(),**fields}]
-def make_graph(db):
+def make_graph(db,faq_entries=None):
     @traceable(name="calling_agent")
     def calling(st):
         choice=str(st.get("choice") or "").strip()
@@ -180,8 +216,8 @@ def make_graph(db):
         return {"decision":dec,"response":reply,"log":event(st,"calling",choice=choice,decision=dec)}
     @traceable(name="detail_agent")
     def detail(st):
-        d,mode=extract(st.get("detail",""))
-        f=retriever.invoke(d.question) if d.question else None
+        d,mode=extract(st.get("detail",""),st.get("session_context",{}).get("model_provider","auto"))
+        f=retrieve(d.question,faq_entries) if d.question else None
         advisory=None
         if os.getenv("INTENT_MODEL_PATH"):
             try:
@@ -254,7 +290,7 @@ CASES=[
 ("10","2","","V10","cancel"),
 ]
 @traceable(name="run_repair_case")
-def run_case(g,case,db):
+def run_case(g,case,db,session_context=None,conversation_history=None):
     i,choice,detail,v,expected=case;event_id="event-"+i
     with db.transaction():
         previous=db.q("SELECT visit_id,raw_choice,raw_details FROM call_responses WHERE event_id=?",(event_id,))
@@ -263,7 +299,7 @@ def run_case(g,case,db):
             doc=json.loads(db.q("SELECT payload FROM audit_outbox WHERE event_id=?",(event_id,))[0][0])
             state={"result":{k:doc.get(k) for k in ("visit_id","decision","reason","replacement")},"extracted":doc.get("extracted"),"faq_answer":doc.get("faq_answer"),"replayed":True}
         else:
-            state=g.invoke({"event_id":event_id,"visit_id":v,"choice":choice,"detail":detail,"log":[]},config={"run_name":"case-"+i,"metadata":{"case":i,"expected":expected}})
+            state=g.invoke({"event_id":event_id,"visit_id":v,"choice":choice,"detail":detail,"log":[],"conversation_history":conversation_history or [],"session_context":session_context or {}},config={"run_name":"case-"+i,"metadata":{"case":i,"expected":expected}})
     db.flush_outbox()
     return state
 def main():

@@ -3,10 +3,12 @@ import secrets,time,threading,os
 from pathlib import Path
 from fastapi import FastAPI,HTTPException
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.responses import JSONResponse
 from agent import Store
 from serve import create_app,PROMPT,DETAIL
 root=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+root.mount("/assets",StaticFiles(directory=Path(__file__).parent/"web/assets"),name="assets")
 # Bounded in-memory mock sessions, never persistent real customer records.
 sessions={};guard=threading.RLock();TTL=1200;MAX=12
 def clean():
@@ -15,14 +17,14 @@ def clean():
 @root.get("/")
 def home():return FileResponse(Path(__file__).parent/"web/index.html",headers={"Cache-Control":"no-store"})
 @root.get("/health")
-def health():return {"status":"ok","mode":"isolated mock sandbox","public_mode":True,"voice_enabled":False,"transcription_enabled":False,"voice_output":"browser system voice optional; verified Piper/Vosk local mode"}
+def health():return {"status":"ok","mode":"isolated mock sandbox","public_mode":True,"voice_enabled":False,"transcription_enabled":False,"voice_output":"device speech synthesis optional; Piper/Vosk in local mode","api_version":"2.0"}
 @root.post("/sandbox/new")
 def session():
     with guard:
         clean()
         if len(sessions)>=MAX:raise HTTPException(429,"Sandbox capacity reached. Try later.")
-        sid=secrets.token_urlsafe(24);db=Store();db.seed();sessions[sid]=(time.monotonic(),create_app(db,sid),db)
-        return {"token":sid,"expires_in":TTL,"data_mode":"per-session mock SQL and document store"}
+        sid=secrets.token_urlsafe(12);key=secrets.token_urlsafe(32);db=Store();db.seed();sessions[sid]=(time.monotonic(),create_app(db,key),db)
+        return {"session_id":sid,"api_key":key,"token":key,"base_path":"/sandbox/"+sid,"expires_in":TTL,"data_mode":"per-session mock SQL and document store"}
 class Router:
     async def __call__(self,scope,receive,send):
         if scope.get("type")=="http":
@@ -42,5 +44,6 @@ app=Router()
 if __name__=="__main__":
     # refuse external datastore configuration in public evaluator mode
     if os.getenv("POSTGRES_DSN") or os.getenv("MONGODB_URI"):raise SystemExit("Public sandbox must not connect to real databases")
+    os.environ["SHIFTRELAY_PUBLIC_SANDBOX"]="1"
     import uvicorn
     uvicorn.run(app,host="0.0.0.0",port=int(os.getenv("PORT","8000")),workers=1)

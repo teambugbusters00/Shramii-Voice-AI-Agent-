@@ -80,3 +80,9 @@ New independent supervised [intent training](docs/intent-training.md): official 
 
 ## Bounded conversation and fallback
 [Session-control design and negative local LLM check](docs/session-control.md). The multi-turn API stops on terminal decisions, timeout, retry/estimated-token exhaustion, or repeated off-topic questions; known FAQs answer and redirect, no unbounded history. 15 local regression tests passed. Real local Qwen 0.5B smoke run yielded 0/3 strict schema-valid proposals; this negative result is retained and the unsafe model is not enabled for scheduling. The trained CLINC advisory classifier and deterministic workflow remain separate.
+
+## ShiftRelay Voice Agent Studio (v2)
+
+[Open the hosted reviewer workspace](https://shramii-shiftrelay-vijay.onrender.com). The new console includes agent configuration, bilingual voice/text playground, bounded multi-turn sessions, workspace FAQ, call history, human review, dispatch and workforce coverage, a signed webhook and a developer integration panel. Each fictional hosted workspace has a separate session identifier and bearer key. Existing conversations retain their starting configuration.
+
+[Developer API reference and Python integration](docs/integration-api.md). The authenticated OpenAPI document and webhook test are available in the developer panel. Configure `GROQ_API_KEY` and/or `GEMINI_API_KEY` on the server (never expose keys to clients). `GEMINI_MODEL` selects the Gemini model; actual provider availability and extraction mode are reported separately. If a provider fails, deterministic extraction and the safety gate remain active. The public sandbox is bounded and does not use live customer data or connect to a phone carrier. Local offline speech adapters and real-database integration remain available separately.
