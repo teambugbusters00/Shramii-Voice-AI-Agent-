@@ -1,0 +1,51 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "revision": "eaa56b503cc0a8a4d15de1dd8bd2a7e95a716be2",
+  "checkpoint_sha256": "fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe",
+  "runtime": "actual CPU bfloat16 LangChain Runnable over local Transformers generation",
+  "scope": "3 illustrative mock inputs, no training or accuracy benchmark claim; model output advisory",
+  "valid_schema": 0,
+  "matched_expected_subset": 0,
+  "rows": [
+    {
+      "raw": "{\n  \"problem\": \"The fridge is not cooling.\",\n  \"landmark\": \"Clock Tower\",\n  \"preferred_slot\": null,\n  \"urgent\": null,\n  \"unavailable\": true,\n  \"opt_out\": null,\n  \"ambiguous\": null,\n  \"question\": null,\n  \"language\": null\n}",
+      "seconds": 44.903,
+      "proposal": null,
+      "valid_json_schema": false,
+      "error": "4 validation errors for Proposal\nurgent\n  Input should be a valid boolean [type=bool_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_type\nopt_out\n  Input should be a valid boolean",
+      "input": "Fridge not cooling, landmark: Clock Tower, 9 am",
+      "expected_subset": {
+        "problem_contains": "fridge",
+        "landmark": "Clock Tower",
+        "preferred_slot": "09:00"
+      },
+      "subset_match": false
+    },
+    {
+      "raw": "{\n  \"problem\": \"burning smell\",\n  \"landmark\": \"\",\n  \"preferred_slot\": null,\n  \"urgent\": null,\n  \"unavailable\": null,\n  \"opt_out\": null,\n  \"ambiguous\": null,\n  \"question\": null,\n  \"language\": null\n}",
+      "seconds": 34.169,
+      "proposal": null,
+      "valid_json_schema": false,
+      "error": "5 validation errors for Proposal\nurgent\n  Input should be a valid boolean [type=bool_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.14/v/bool_type\nunavailable\n  Input should be a valid boo",
+      "input": "There is a burning smell from the washing machine.",
+      "expected_subset": {
+        "urgent": true
+      },
+      "subset_match": false
+    },
+    {
+      "raw": "{\n  \"problem\": \"स्थानीय समस्या\",\n  \"landmark\": \"फ्रिज खराब\",\n  \"preferred_slot\": \"09:00\",\n  \"urgent\": \"false\",\n  \"unavailable\": \"true\",\n  \"opt_out\": \"false\",\n  \"ambiguous\": \"false\",\n  \"question\": \"फ्रिज के विकास कितना है?\",\n  \"language\": \"Hindi\"\n}",
+      "seconds": 46.757,
+      "proposal": null,
+      "valid_json_schema": false,
+      "error": "1 validation error for Proposal\nlanguage\n  Input should be 'en' or 'hi' [type=literal_error, input_value='Hindi', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error",
+      "input": "फ्रिज खराब है, पास मंदिर, दोपहर 2",
+      "expected_subset": {
+        "landmark": "मंदिर",
+        "preferred_slot": "14:00",
+        "language": "hi"
+      },
+      "subset_match": false
+    }
+  ]
+}

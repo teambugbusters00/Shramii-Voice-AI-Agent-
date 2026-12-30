@@ -70,11 +70,15 @@ PROMPT=ChatPromptTemplate.from_messages([("system","Extract only explicitly stat
 @traceable(name="structured_detail_extraction")
 def extract(text):
     baseline=fallback(text)
+    from conversation_policy import token_estimate
+    if token_estimate(text)>240:
+        baseline.ambiguous=True
+        return baseline,"input_budget_exceeded_manual_review"
     if not os.getenv("GROQ_API_KEY"):
         return RunnableLambda(fallback).invoke(text), "deterministic_offline"
     try:
         from langchain_groq import ChatGroq
-        model=ChatGroq(model=os.getenv("GROQ_MODEL","openai/gpt-oss-20b"),temperature=0,max_retries=1,max_tokens=512)
+        model=ChatGroq(model=os.getenv("GROQ_MODEL","openai/gpt-oss-20b"),temperature=0,max_retries=1,max_tokens=192)
         d=(PROMPT|model.with_structured_output(Details,method="function_calling")).invoke({"text":text})
         # Never let a model override safety flags; require explicit slot evidence.
         d.urgent |= baseline.urgent;d.unavailable |= baseline.unavailable;d.opt_out |= baseline.opt_out;d.ambiguous |= baseline.ambiguous

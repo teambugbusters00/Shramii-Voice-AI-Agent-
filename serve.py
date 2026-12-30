@@ -10,18 +10,24 @@ from pydantic import BaseModel,Field
 from agent import Store,make_graph,run_case
 from voice_adapter import PiperVoiceAdapter,PROMPT,DETAIL
 from shift_guard import scenario,allocate
+from conversation_policy import Session
+import secrets
 class CallEvent(BaseModel):
     event_id:str=Field(min_length=1,max_length=64,pattern=r"^[A-Za-z0-9_-]+$")
     visit_id:str=Field(pattern=r"^V\d{2}$")
     choice:Optional[str]=Field(default=None,max_length=100)
     detail:str=Field(default="",max_length=500)
+class ConversationStart(BaseModel):
+    visit_id:str=Field(pattern=r"^V\d{2}$")
+class ConversationTurn(BaseModel):
+    text:Optional[str]=Field(default=None,max_length=500)
 class VoicePrompt(BaseModel):
     language:Literal["hi","en"]
     stage:Literal["confirmation","detail"]
 def create_app(db,token,tts_dir=None,asr_dir=None):
     if not token:raise ValueError("A nonempty API token is required")
     app=FastAPI(title="Repair Dispatch Voice Agent",version="1.1.0",docs_url=None,redoc_url=None,openapi_url=None)
-    graph=make_graph(db);lock=threading.RLock();voice=PiperVoiceAdapter(tts_dir) if tts_dir else None
+    graph=make_graph(db);lock=threading.RLock();conversations={};voice=PiperVoiceAdapter(tts_dir) if tts_dir else None
     speech=VoskAdapter(asr_dir) if asr_dir else None
     def auth(authorization:Optional[str]=Header(default=None)):
         if not authorization or not hmac.compare_digest(authorization.encode(),("Bearer "+token).encode()):raise HTTPException(401,"Invalid token")
@@ -37,6 +43,24 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
                 return {"result":state["result"],"extracted":state.get("extracted"),"faq_answer":state.get("faq_answer"),"replayed":bool(state.get("replayed"))}
             except KeyError:raise HTTPException(404,"Unknown visit")
             except ValueError as exc:raise HTTPException(409,str(exc))
+    @app.post("/v1/conversation/start",dependencies=[Depends(auth)])
+    def start_conversation(body:ConversationStart):
+        with lock:
+            if not db.q("SELECT id FROM visits WHERE id=?",(body.visit_id,)):raise HTTPException(404,"Unknown visit")
+            # Per authenticated browser sandbox, finite session registry.
+            if len(conversations)>=12:raise HTTPException(429,"Conversation limit reached")
+            sid=secrets.token_urlsafe(12);conversations[sid]=Session(body.visit_id,sid)
+            return {"session_id":sid,"prompt":PROMPT["en"],"max_turns":Session.MAX_TURNS}
+    @app.post("/v1/conversation/{sid}/turn",dependencies=[Depends(auth)])
+    def conversation_turn(sid:str,body:ConversationTurn):
+        with lock:
+            session=conversations.get(sid)
+            if session is None:raise HTTPException(404,"Unknown conversation")
+            out=session.turn(body.text)
+            if out["action"]=="stop":
+                state=run_case(graph,("conversation-"+sid,out["choice"],out["detail"],out["visit_id"],""),db)
+                return {**out,"graph_result":state["result"],"turns":session.turns,"estimated_input_tokens":session.input_estimate,"retry_history":session.transcript}
+            return out
     @app.get("/v1/schedule",dependencies=[Depends(auth)])
     def schedule():
         with lock:
