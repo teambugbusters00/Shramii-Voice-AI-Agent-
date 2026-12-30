@@ -19,7 +19,11 @@ def main():
         page.wait_for_function("document.querySelector('#config-status').textContent.includes('Saved')")
         page.screenshot(path=str(ROOT/"results/studio-agent.png"),full_page=True)
         page.locator('[data-view="playground"]').click()
-        assert page.locator('.voice-engine-note a').get_attribute('href') == 'https://shramii-shiftrelay-voice-engine.onrender.com/health'
+        assert page.locator('#view-playground .voice-engine-note a').get_attribute('href') == 'https://shramii-shiftrelay-voice-engine.onrender.com/health'
+        page.locator('[data-view="cloning"]').click()
+        assert page.locator('#view-cloning').is_visible()
+        assert 'sherpa-onnx-zipvoice-distill-int8-zh-en-emilia' in page.locator('#view-cloning').inner_text()
+        page.locator('[data-view="playground"]').click()
         page.locator("#speak-enabled").uncheck()
         page.locator("#visit").select_option("V01")
         page.locator("#start-call").click()
