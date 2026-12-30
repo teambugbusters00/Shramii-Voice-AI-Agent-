@@ -102,5 +102,5 @@ class Handler(BaseHTTPRequestHandler):
   finally:guard.release()
 if __name__=='__main__':
  if not TOKEN:raise SystemExit('Voice service token required')
- start=time.monotonic();runtime();print('Voice model ready',round(time.monotonic()-start,2),'seconds',flush=True)
+ print('HTTP ready; model loads lazily under authenticated single-inference admission',flush=True)
  ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','8000'))),Handler).serve_forever()
