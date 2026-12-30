@@ -23,6 +23,9 @@ def main():
         page.locator('[data-view="cloning"]').click()
         assert page.locator('#view-cloning').is_visible()
         assert 'sherpa-onnx-zipvoice-distill-int8-zh-en-emilia' in page.locator('#view-cloning').inner_text()
+        page.locator('[data-view="observability"]').click()
+        assert page.locator('#view-observability').is_visible()
+        assert page.locator('#view-observability a[href*="aws.smith.langchain.com/public/"]').count() == 2
         page.locator('[data-view="playground"]').click()
         page.locator("#speak-enabled").uncheck()
         page.locator("#visit").select_option("V01")
