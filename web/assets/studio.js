@@ -58,7 +58,7 @@ function configureSpeechControls(){
  const browserSpeech=window.SpeechRecognition||window.webkitSpeechRecognition;const record=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder&&ctx.health.transcription_enabled);
  $("recording").disabled=!ctx.health.transcription_enabled||!ctx.active;$("transcribe").disabled=!ctx.health.transcription_enabled||!ctx.active;$("mic").disabled=(!browserSpeech&&!record)||!ctx.active||micBusy;
  if(!ctx.active){$("speech-status").textContent="Start a conversation to enable Dictate.";if(micRecorder&&micRecorder.state==="recording"){micSession=null;micRecorder.stop()}}
- else if(record)$("speech-status").textContent="Press Dictate to record up to 15 seconds and transcribe after you stop. Consented/mock audio only.";
+ else if(record)$("speech-status").textContent=liveVoice?"Voice conversation is active; microphone automatically resumes after the agent.":"Press Dictate to record up to 15 seconds and transcribe after you stop. Consented/mock audio only.";
  else if(!browserSpeech)$("speech-status").textContent="Browser dictation unavailable. Type your response.";
 }
 
@@ -72,21 +72,48 @@ const FIXED_CLONED_PROMPTS=Object.freeze({
  "Conversation closed.":"closed"
 });
 let promptAudio=null,speechRun=0;
+let liveVoice=false,liveRecording=null,liveStream=null,liveFrame=null,liveAudioContext=null,liveSerial=0,liveTimer=null;
+function liveStatus(text,listening=false){$("live-voice-state").textContent=text;$("callwave").classList.toggle("listening",listening)}
+function stopLiveCapture(){if(liveFrame!==null)cancelAnimationFrame(liveFrame);liveFrame=null;clearTimeout(liveTimer);liveTimer=null;if(liveStream)liveStream.getTracks().forEach(t=>t.stop());liveStream=null;if(liveAudioContext){liveAudioContext.close().catch(()=>{});liveAudioContext=null}const recorder=liveRecording;liveRecording=null;if(recorder?.state==="recording")recorder.stop();$("callwave").classList.remove("listening")}
+function stopLiveVoice(){liveVoice=false;liveSerial++;stopLiveCapture();if(recognition){try{recognition.abort()}catch{}}liveStatus("Voice mode stopped. Start a new session to use the mic again.");$("start-voice").disabled=!!ctx.active}
+async function listenNext(){
+ if(!liveVoice||!ctx.active)return;const sid=ctx.active,turn=++liveSerial;
+ liveStatus("Listening…",true);
+ if(ctx.health.transcription_enabled&&navigator.mediaDevices?.getUserMedia&&window.MediaRecorder){
+  try{
+   liveStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+   if(!liveVoice||ctx.active!==sid||turn!==liveSerial){stopLiveCapture();return}
+   const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error("Audio analysis unsupported");liveAudioContext=new AC();await liveAudioContext.resume();
+   const analyser=liveAudioContext.createAnalyser();analyser.fftSize=1024;liveAudioContext.createMediaStreamSource(liveStream).connect(analyser);const samples=new Float32Array(analyser.fftSize);
+   const types=["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/mp4"];const type=types.find(x=>MediaRecorder.isTypeSupported(x));const rec=type?new MediaRecorder(liveStream,{mimeType:type}):new MediaRecorder(liveStream);liveRecording=rec;
+   const chunks=[];let heard=false,lastSound=0,firstSound=0;const start=performance.now();
+   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   rec.onerror=()=>{if(turn===liveSerial){stopLiveVoice();liveStatus("Microphone recording failed. Use text or start again.")}};
+   rec.onstop=async()=>{if(turn!==liveSerial||!liveVoice||ctx.active!==sid)return;stopLiveCapture();if(!heard){stopLiveVoice();liveStatus("No speech detected. Voice mode paused; use the text controls.");return}try{liveStatus("Transcribing and understanding…");const audio=new Blob(chunks,{type:rec.mimeType||"audio/webm"});const result=await api("/v1/transcribe/"+$("lang").value,{method:"POST",headers:{"Content-Type":audio.type,"X-Audio-Consent":"confirmed"},body:audio});if(turn!==liveSerial||ctx.active!==sid)return;const transcript=(result.transcript||"").trim();if(!transcript){stopLiveVoice();liveStatus("No clear speech recognized. Use Dictate or chat.");return}await sendTurn(transcript)}catch(e){stopLiveVoice();liveStatus("Voice input unavailable: "+e.message);showError(e)}};
+   function tick(){if(turn!==liveSerial||ctx.active!==sid||!liveVoice||rec.state!=="recording")return;analyser.getFloatTimeDomainData(samples);const rms=Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length);const now=performance.now();if(rms>.018){if(!firstSound)firstSound=now;lastSound=now;if(now-firstSound>160)heard=true}if((heard&&now-lastSound>900)||now-start>15000){rec.stop();return}liveFrame=requestAnimationFrame(tick)}
+   rec.start(200);liveFrame=requestAnimationFrame(tick);liveTimer=setTimeout(()=>{if(rec.state==="recording")rec.stop()},15000);return
+  }catch(e){stopLiveCapture();if(turn===liveSerial){stopLiveVoice();liveStatus("Microphone unavailable: "+e.message)}return}
+ }
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){stopLiveVoice();liveStatus("No compatible microphone recognition. Use text.");return}
+ try{const sr=new Speech();recognition=sr;sr.lang=$("lang").value==="hi"?"hi-IN":"en-IN";sr.interimResults=false;sr.continuous=false;let received=false;sr.onresult=e=>{if(turn!==liveSerial||!liveVoice||ctx.active!==sid)return;received=true;liveStatus("Understanding…");sendTurn(e.results[0][0].transcript).catch(showError)};sr.onerror=e=>{if(turn===liveSerial){stopLiveVoice();liveStatus("Recognition error: "+e.error)}};sr.onend=()=>{if(turn===liveSerial&&!received&&liveVoice){stopLiveVoice();liveStatus("No speech detected. Use text or start again.")}};sr.start()}catch(e){stopLiveVoice();liveStatus(e.message)}
+}
+function afterAgentSpeech(run){if(run===speechRun&&liveVoice&&ctx.active)listenNext()}
+
 function speak(text){
  const run=++speechRun;
  if(promptAudio){promptAudio.pause();promptAudio=null}
  if("speechSynthesis" in window)window.speechSynthesis.cancel();
  $("callwave").classList.remove("speaking");
- if(!$("speak-enabled").checked||!text)return;
+ if(!$("speak-enabled").checked||!text){afterAgentSpeech(run);return;}
  const label=$("voice-source"), english=$("lang").value!=="hi";
  const setSpeaking=value=>{if(run===speechRun)$("callwave").classList.toggle("speaking",value)};
  function deviceVoice(){
   if(run!==speechRun)return;
   if(label)label.textContent="Device voice · dynamic or unsupported prompt";
-  if(!("speechSynthesis" in window))return;
+  if(!("speechSynthesis" in window)){afterAgentSpeech(run);return;}
   let u=new SpeechSynthesisUtterance(text);u.lang=english?"en-IN":"hi-IN";
   u.rate=ctx.agent?.config.voice_rate||1;u.onstart=()=>setSpeaking(true);
-  u.onend=u.onerror=()=>setSpeaking(false);window.speechSynthesis.speak(u);
+  u.onend=u.onerror=()=>{setSpeaking(false);afterAgentSpeech(run)};window.speechSynthesis.speak(u);
  }
  const clip=english&&Object.hasOwn(FIXED_CLONED_PROMPTS,text)&&FIXED_CLONED_PROMPTS[text];
  if(!clip||!("Audio" in window)){deviceVoice();return}
@@ -95,18 +122,19 @@ function speak(text){
  let failed=false;
  function fallback(){if(failed||run!==speechRun)return;failed=true;audio.pause();promptAudio=null;setSpeaking(false);deviceVoice()}
  audio.onplay=()=>{if(run===speechRun){if(label)label.textContent="AI-synthesized Vijay voice · fixed English prompt";setSpeaking(true)}};
- audio.onended=()=>{if(run===speechRun){promptAudio=null;setSpeaking(false)}};
+ audio.onended=()=>{if(run===speechRun){promptAudio=null;setSpeaking(false);afterAgentSpeech(run)}};
  audio.onerror=fallback;
  audio.play().catch(fallback);
 }
 
-$("speak-enabled").addEventListener("change",()=>{if(!$("speak-enabled").checked)speak("")});
+$("speak-enabled").addEventListener("change",()=>{if(!$("speak-enabled").checked){if(liveVoice)stopLiveVoice();speak("")}});
 function chatMessage(role,text){const box=$("chat");box.querySelector(".chat-empty")?.remove();const item=el("div",undefined,"message "+role);item.append(el("small",role==="agent"?"ShiftRelay agent":"Customer"),el("div",text,"body"));box.append(item);box.scrollTop=box.scrollHeight}
-function setCallActive(active){$("start-call").disabled=active;$("end-call").disabled=!active;$("submit").disabled=!active;$("details").disabled=!active;$("no-answer").disabled=!active;$("visit").disabled=active;$("lang").disabled=active;configureSpeechControls()}
+function setCallActive(active){$("start-voice").disabled=active;$("start-call").disabled=active;if(!active&&liveVoice)stopLiveVoice();$("end-call").disabled=!active;$("submit").disabled=!active;$("details").disabled=!active;$("no-answer").disabled=!active;$("visit").disabled=active;$("lang").disabled=active;configureSpeechControls()}
+$("start-voice").onclick=async()=>{if(!$("voice-consent").checked){toast("Confirm automatic transcription consent first.",true);return}liveVoice=true;$("speak-enabled").checked=true;liveStatus("Connecting voice session…");await $("start-call").onclick();if(!ctx.active)stopLiveVoice()};
 $("start-call").onclick=async()=>{try{requireConnection();if(!$("visit").value)throw Error("Select an open mock visit.");const r=await api("/v1/conversation/start",{method:"POST",body:JSON.stringify({visit_id:$("visit").value,language:$("lang").value})});ctx.active=r.session_id;ctx.turns=0;$("chat").replaceChildren();chatMessage("agent",r.prompt);$("call-state").textContent="Conversation active";$("session-caption").textContent=r.session_id;$("conversation-meta").textContent="Live bounded session · "+r.language.toUpperCase();$("turn-counter").textContent="0 / "+r.max_turns+" turns";$("decision").textContent="Awaiting customer response.";$("decision").className="decision";setCallActive(true);speak(r.prompt);$("details").focus()}catch(e){showError(e)}};
 async function sendTurn(text){
  if(!ctx.active)throw Error("Start a conversation first.");
- const sid=ctx.active;$("submit").disabled=true;
+ const sid=ctx.active;if(liveRecording){liveSerial++;stopLiveCapture()}$("submit").disabled=true;
  try{chatMessage("customer",text||"(no answer)");const r=await api("/v1/conversation/"+encodeURIComponent(sid)+"/turn",{method:"POST",body:JSON.stringify({text:text||null})});ctx.turns++;
  if(r.action==="stop"||r.action==="already_closed"){let result=r.graph_result||{};const reply=result.reason||r.reason||"Conversation closed.";chatMessage("agent",reply);speak(reply);$("decision").textContent=pretty({decision:result.decision||r.reason,reason:reply,replacement:result.replacement||null,estimated_input_tokens:r.estimated_input_tokens??null});$("decision").className="decision success";$("call-state").textContent="Session closed";$("conversation-meta").textContent="Terminal outcome · "+formatValue(result.decision||r.reason);ctx.active=null;setCallActive(false)}
  else{const reply=[r.answer,r.prompt].filter(Boolean).join(" ");chatMessage("agent",reply||"Continue");speak(reply);$("conversation-meta").textContent="Active · "+formatValue(r.action)}
@@ -116,7 +144,7 @@ async function sendTurn(text){
 $("submit").onclick=()=>sendTurn($("details").value.trim()).catch(showError);$("details").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&ctx.active){e.preventDefault();sendTurn($("details").value.trim()).catch(showError)}});
 document.querySelectorAll("[data-fill]").forEach(b=>b.onclick=()=>{if(!ctx.active){toast("Start a conversation first",true);return}$("details").value=b.dataset.fill;$("details").focus()});
 $("no-answer").onclick=()=>sendTurn(null).catch(showError);
-$("end-call").onclick=async()=>{if(!ctx.active)return;try{const r=await api("/v1/conversation/"+encodeURIComponent(ctx.active)+"/end",{method:"POST"});const reply=r.graph_result?.reason||"Call closed.";chatMessage("agent",reply);speak(reply);$("decision").textContent=pretty(r.graph_result||r);$("call-state").textContent="Session closed";ctx.active=null;setCallActive(false);await refreshAll()}catch(e){showError(e)}};
+$("end-call").onclick=async()=>{if(!ctx.active)return;stopLiveVoice();try{const r=await api("/v1/conversation/"+encodeURIComponent(ctx.active)+"/end",{method:"POST"});const reply=r.graph_result?.reason||"Call closed.";chatMessage("agent",reply);speak(reply);$("decision").textContent=pretty(r.graph_result||r);$("call-state").textContent="Session closed";ctx.active=null;setCallActive(false);await refreshAll()}catch(e){showError(e)}};
 async function transcribeAudio(file){
  if(!ctx.active)return;const sid=ctx.active;
  const consent=window.confirm("Transcribe this mock or consented voice clip? Hosted mode sends this short audio to Groq Whisper for speech recognition. It is not saved in ShiftRelay.");
@@ -128,7 +156,7 @@ async function transcribeAudio(file){
 }
 function stopMic(){if(micRecorder&&micRecorder.state==="recording")micRecorder.stop()}
 $("mic").onclick=async()=>{
- if(!ctx.active)return;if(micRecorder&&micRecorder.state==="recording"){stopMic();return}
+ if(liveVoice){stopLiveVoice();}if(!ctx.active)return;if(micRecorder&&micRecorder.state==="recording"){stopMic();return}
  if(ctx.health.transcription_enabled&&navigator.mediaDevices?.getUserMedia&&window.MediaRecorder){
   micBusy=true;$("mic").disabled=true;
   try{micSession=ctx.active;micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
