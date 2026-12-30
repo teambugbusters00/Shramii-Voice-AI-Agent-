@@ -1,0 +1,45 @@
+name: LangSmith synthetic trace verification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'trace_demo.py'
+      - '.github/workflows/langsmith-traces.yml'
+permissions:
+  contents: read
+jobs:
+  verify-traces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+      LANGSMITH_WORKSPACE_ID: ${{ secrets.LANGSMITH_WORKSPACE_ID }}
+      LANGSMITH_ENDPOINT: ${{ vars.LANGSMITH_ENDPOINT || 'https://api.smith.langchain.com' }}
+      LANGSMITH_TRACING: 'true'
+      LANGSMITH_PROJECT: shramii-assignment-synthetic-verification
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-lock.txt
+      - run: pip install -r requirements-lock.txt
+      - name: Verify successful and intentionally failed synthetic traces
+        run: |
+          test -n "$LANGSMITH_API_KEY" || { echo "Configure LANGSMITH_API_KEY first"; exit 1; }
+          python trace_demo.py
+          python - <<'PY'
+          import json, pathlib
+          for name in ("successful", "failed"):
+              p = json.loads(pathlib.Path("results", f"trace_{name}.json").read_text())
+              assert p["mode"] == "hosted_verified" and p.get("verified_hosted_url")
+              assert (p["observed_error"] is None) == (name == "successful")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-trace-evidence
+          path: |
+            results/trace_successful.json
+            results/trace_failed.json
