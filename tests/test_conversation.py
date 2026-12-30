@@ -69,3 +69,44 @@ def test_stale_conversation_does_not_block_next_session(monkeypatch):
     r=c.post('/v1/conversation/start',headers=h,json={'visit_id':'V01'})
     assert r.status_code==200 and r.json()['session_id']!=first
     history=c.get('/v1/conversation/'+first,headers=h).json();assert history['status']=='completed' and history['terminal_reason']=='idle_timeout'
+
+
+def test_courteous_greetings_do_not_invalidate_the_booking():
+    db=Store();db.seed();c=TestClient(create_app(db,"social-test"));h={"Authorization":"Bearer social-test"}
+    c.patch("/v1/agent",headers=h,json={"model_provider":"offline"})
+    sid=c.post("/v1/conversation/start",headers=h,json={"visit_id":"V01"}).json()["session_id"]
+    url=f"/v1/conversation/{sid}/turn"
+    reply=c.post(url,json={"text":"Hi!"},headers=h).json()
+    assert reply["action"]=="courtesy" and "Hi" in reply["answer"] and "confirm" in reply["prompt"]
+    reply=c.post(url,json={"text":"How are you?"},headers=h).json()
+    assert reply["action"]=="courtesy" and "ready" in reply["answer"]
+    assert c.post(url,json={"text":"Hello, I'd like to confirm my appointment."},headers=h).json()["action"]=="ask_details"
+    out=c.post(url,json={"text":"Fridge not cooling, landmark: Clock Tower, 09:00"},headers=h).json()
+    assert out["graph_result"]["decision"]=="confirmed"
+
+def test_social_english_hindi_identity_and_safety():
+    s=Session("V01","hindi",language="hi")
+    assert s.turn("नमस्ते")["action"]=="courtesy"
+    assert "AI" in s.turn("आप कौन हैं?")["answer"]
+    assert s.bad_turns==0 and s.off_topic_turns==0 and s.model_calls==0
+    assert s.turn("hello")["reason"]=="repeated_off_topic"
+    s=Session("V01","urgent")
+    assert s.turn("Hi, burning smell!")["reason"]=="urgent_handoff"
+    s=Session("V01","opt-out")
+    assert s.turn("Hello, do not call me again")["reason"]=="opt_out"
+
+def test_social_turn_in_detail_clarification_does_not_invent_a_landmark():
+    s=Session("V01","details")
+    assert s.turn("1")["action"]=="ask_details"
+    r=s.turn("Fridge not cooling, 09:00")
+    assert r["action"]=="clarify_details" and r["missing_fields"]==["landmark"]
+    r=s.turn("Thank you")
+    assert r["action"]=="courtesy" and "landmark" in r["prompt"] and "thank" not in s.pending_detail.lower()
+    assert s.turn("Clock Tower")["action"]=="stop"
+
+def test_polite_rephrase_requests_keep_task_context():
+    s=Session("V01","repeat")
+    r=s.turn("What do you mean?")
+    assert r["action"]=="courtesy" and "confirm" in r["prompt"]
+    assert s.bad_turns==0 and s.model_calls==0
+    assert s.turn("Hi, please cancel my visit.")["reason"]=="explicit_cancel"

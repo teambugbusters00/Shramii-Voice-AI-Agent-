@@ -1,0 +1,22 @@
+{
+  "workflow_run": 52833687951,
+  "commit": "e3807e95815fb6394714501c02442020f7466403",
+  "synthetic_only": true,
+  "complete_graph_root": true,
+  "remote_readback_verified": true,
+  "public_readback_verified": true,
+  "traces": [
+    {
+      "case": "V01 confirmation",
+      "outcome": "success",
+      "run_id": "01a2c8a3-d66f-7141-ab61-5a7466f0ce2e",
+      "url": "https://aws.smith.langchain.com/public/536b79cb-034c-42d2-8ad0-60be58685614/r"
+    },
+    {
+      "case": "V99 intentional unknown visit",
+      "outcome": "error",
+      "run_id": "01a2c8a3-e5d0-700d-a8b1-416cb063f6ac",
+      "url": "https://aws.smith.langchain.com/public/fe3030da-c43d-4899-b56b-26d49b0890a8/r"
+    }
+  ]
+}

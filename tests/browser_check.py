@@ -1,5 +1,6 @@
 """Actual browser regression across agent studio, voice playground, developer API and mobile."""
-import os
+import os, io, wave
+from urllib.parse import urlsplit
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
@@ -84,6 +85,51 @@ def main():
         voice.wait_for_function("document.querySelector('#session-caption').textContent === 'Session completed'",timeout=30000)
         assert len(captured)==2 and 'Fridge not cooling' in voice.locator('#chat').inner_text()
         assert voice.evaluate("liveStream === null && !liveVoice")
+        # Audio file picker is a real button and does not upload audio until
+        # the explicit Transcribe control and consent confirmation.
+        with io.BytesIO() as buf:
+            with wave.open(buf,"wb") as wav:
+                wav.setnchannels(1);wav.setsampwidth(2);wav.setframerate(16000);wav.writeframes(b"\\0\\0"*1600)
+            audio_bytes=buf.getvalue()
+        voice.on("dialog", lambda dlg: dlg.accept())
+        assert voice.locator("#audio-file-button").is_enabled()
+        with voice.expect_file_chooser() as chooser:
+            voice.locator("#audio-file-button").click()
+        chooser.value.set_files({"name":"synthetic.wav","mimeType":"audio/wav","buffer":audio_bytes})
+        assert not voice.locator("#transcribe").is_enabled()
+        voice.locator("#speak-enabled").uncheck()
+        voice.locator("#visit").select_option("V05")
+        voice.locator("#start-call").click()
+        voice.wait_for_function("document.querySelector('#session-caption').textContent === 'Session active'")
+        assert voice.locator("#transcribe").is_enabled()
+        voice.locator("#transcribe").click()
+        voice.wait_for_function("document.querySelector('#details').value.includes('Fridge not cooling')")
+        assert len(captured)==3
+
+        # Emulate exact public-sandbox expiry from a Render restart. Forward valid
+        # requests to the local backend; do not replay an expired turn or mutation.
+        pub=b.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+        pub.route("**/health",lambda route:route.fulfill(status=200,json={"status":"ok","public_mode":True,"transcription_enabled":False,"dynamic_clone_configured":False}))
+        sandbox={"n":0,"expire":False}
+        def new_sandbox(route):
+            sandbox["n"]+=1
+            sandbox["expire"]=False
+            route.fulfill(status=200,json={"base_path":f"/sandbox/ui-test-{sandbox['n']}","api_key":os.environ["AGENT_API_TOKEN"]})
+        pub.route("**/sandbox/new",new_sandbox)
+        def sandbox_api(route):
+            path=urlsplit(route.request.url).path
+            if sandbox["expire"]:
+                route.fulfill(status=401,json={"detail":"Expired or unknown sandbox"})
+            else:
+                route.fulfill(response=route.fetch(url="http://127.0.0.1:8000/"+path.split("/",3)[3]))
+        pub.route("**/sandbox/*/v1/**",sandbox_api)
+        pub.goto("http://127.0.0.1:8000",wait_until="domcontentloaded")
+        pub.wait_for_function("document.querySelector('#kpi-calls').textContent !== '—'")
+        assert sandbox["n"]==1
+        sandbox["expire"]=True
+        pub.locator("#refresh").click()
+        pub.wait_for_function("document.querySelector('#toast').textContent.includes('fresh workspace')")
+        assert sandbox["n"]==2 and pub.locator("#session-caption").text_content()=="No active session"
         b.close()
-    print("PASS: actual browser console, webhooks, mobile layout and fake microphone MediaRecorder automatic conversation (provider mocked)")
+    print("PASS: console, webhooks, mobile, fake mic, audio file chooser, and expired sandbox recovery (speech provider mocked)")
 if __name__=="__main__":main()

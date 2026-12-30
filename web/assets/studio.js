@@ -8,7 +8,8 @@ function toast(message,bad=false){const n=$("toast");n.textContent=message;n.cla
 function status(ok,msg){ctx.connected=ok;$("connection-badge").className="status-pill"+(ok?"":" offline");$("connection-badge").replaceChildren(el("i"),document.createTextNode(ok?" Connected":" Offline"));$("connection").textContent=msg;$("connection-panel").classList.toggle("hidden",ok)}
 function setView(view){if(!titles[view])return;ctx.view=view;document.querySelectorAll(".view").forEach(n=>n.classList.toggle("active",n.id==="view-"+view));document.querySelectorAll(".nav").forEach(n=>n.classList.toggle("active",n.dataset.view===view));$("page-title").textContent=titles[view];$("sidebar").classList.remove("open");if(view==="integrations"&&ctx.connected)loadIntegrations().catch(showError);if(view==="knowledge"&&ctx.connected)loadKnowledge().catch(showError);if(view==="calls"&&ctx.connected)loadCalls().catch(showError);window.scrollTo({top:0,behavior:"instant"})}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>setView(b.dataset.view));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>setView(b.dataset.go));$("menu").onclick=()=>$("sidebar").classList.toggle("open");
-function showError(e){toast(String(e.message||e),true)}
+function expiredSandbox(e){return ctx.publicMode&&/expired or unknown sandbox/i.test(String(e?.message||e))}
+function showError(e){toast(expiredSandbox(e)?"This temporary workspace expired. Press Refresh to open a fresh one.":String(e.message||e),true)}
 async function request(path,options={}){
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),options.timeoutMs||35000);
  try{const headers={...(options.headers||{})};if(ctx.key)headers.Authorization="Bearer "+ctx.key;if(typeof options.body==="string"&&!headers["Content-Type"])headers["Content-Type"]="application/json";
@@ -31,7 +32,32 @@ async function createSandbox(){let r=await fetch("/sandbox/new",{method:"POST"})
  const d=await r.json();ctx.base=d.base_path;ctx.key=d.api_key;try{sessionStorage.setItem("shiftrelay_workspace_v2",JSON.stringify({base:ctx.base,key:ctx.key}))}catch{};await connected()}
 async function connected(){ctx.agent=await api("/v1/agent");status(true,"Connected to your isolated voice workspace.");$("token").value=ctx.key;await refreshAll();configureSpeechControls()}
 $("connect").onclick=async()=>{try{if(ctx.publicMode)await createSandbox();else{ctx.base="";ctx.key=$("token").value.trim();if(!ctx.key)throw Error("Enter an API key.");await connected()}}catch(e){status(false,e.message);showError(e)}};
-$("refresh").onclick=()=>refreshAll().then(()=>toast("Workspace refreshed")).catch(showError);
+let refreshInFlight=false;
+$("refresh").onclick=async()=>{
+ if(refreshInFlight||turnInFlight)return;
+ refreshInFlight=true;$("refresh").disabled=true;
+ try{
+  await refreshAll();toast("Workspace refreshed");
+ }catch(e){
+  if(!expiredSandbox(e)){showError(e);return}
+  try{
+   // Reconnect only on explicit refresh. Never replay a mutation or a previous call.
+   ctx.active=null;ctx.turns=0;ctx.configDirty=false;ctx.agent=null;ctx.integrations=null;
+   ctx.reveal=false;ctx.revealHook=false;ctx.key="";ctx.base="";
+   try{sessionStorage.removeItem("shiftrelay_workspace_v2")}catch{}
+   ++speechRun;if(promptAudio){promptAudio.pause();promptAudio=null}
+   if(window.speechSynthesis)window.speechSynthesis.cancel();
+   stopLiveVoice();setCallActive(false);$("details").value="";$("recording").value="";
+   $("token").value="";$("api-key-view").textContent="••••••••••••••••";$("hook-secret-view").textContent="••••••••••••••••";
+   $("call-state").textContent="Ready to start";$("session-caption").textContent="No active session";
+   $("conversation-meta").textContent="Previous temporary workspace expired. Start a new conversation.";
+   $("turn-counter").textContent="0 turns";$("chat").replaceChildren();
+   $("decision").className="decision";delete $("decision").dataset.state;$("decision").textContent="No decision yet.";
+   status(false,"The old mock workspace expired; opening a new one…");await createSandbox();
+   toast("A fresh workspace is ready. Start a new voice conversation.");
+  }catch(err){status(false,"Could not create a fresh workspace. Press Connect to retry.");showError(err)}
+ }finally{refreshInFlight=false;$("refresh").disabled=false}
+};
 function requireConnection(){if(!ctx.connected)throw Error("Connect the workspace first.")}
 function pretty(d){return JSON.stringify(d,null,2)}
 function formatValue(v){if(v===null||v===undefined)return "—";return String(v).replaceAll("_"," ")}
@@ -56,8 +82,10 @@ $("save-config").onclick=async()=>{try{requireConnection();const body={name:$("c
 let micRecorder=null,micStream=null,micTimeout=null,micChunks=[],micSession=null,micBusy=false;
 function configureSpeechControls(){
  const browserSpeech=window.SpeechRecognition||window.webkitSpeechRecognition;const record=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder&&ctx.health.transcription_enabled);
- $("recording").disabled=!ctx.health.transcription_enabled||!ctx.active;$("transcribe").disabled=!ctx.health.transcription_enabled||!ctx.active;$("mic").disabled=(!browserSpeech&&!record)||!ctx.active||micBusy;
- if(!ctx.active){$("speech-status").textContent="Start a conversation to enable Dictate.";if(micRecorder&&micRecorder.state==="recording"){micSession=null;micRecorder.stop()}}
+ const fileReady=!!(ctx.connected&&ctx.health.transcription_enabled);
+ $("recording").disabled=!fileReady;$("audio-file-button").disabled=!fileReady;
+ $("transcribe").disabled=!fileReady||!ctx.active||!$("recording").files.length;$("mic").disabled=(!browserSpeech&&!record)||!ctx.active||micBusy;
+ if(!ctx.active){$("speech-status").textContent=fileReady?"Select an audio file now, then start a conversation to transcribe it.":"Start a conversation to enable Dictate; hosted audio transcription may be unavailable.";if(micRecorder&&micRecorder.state==="recording"){micSession=null;micRecorder.stop()}}
  else if(record)$("speech-status").textContent=liveVoice?"Voice conversation is active; microphone automatically resumes after the agent.":"Press Dictate to record up to 15 seconds and transcribe after you stop. Consented/mock audio only.";
  else if(!browserSpeech)$("speech-status").textContent="Browser dictation unavailable. Type your response.";
 }
@@ -102,20 +130,20 @@ async function listenNext(){
    rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
    rec.onerror=()=>{if(turn===liveSerial){stopLiveVoice();liveStatus("Microphone recording failed. Tap Talk to agent to retry.")}};
    rec.onstop=async()=>{if(turn!==liveSerial||!liveVoice||ctx.active!==sid)return;const forced=liveForceSend;stopLiveCapture();if(!heard&&!forced&&analyser){livePhase="idle";liveStatus("No speech detected. Tap Talk to agent to listen again.");return}const audio=new Blob(chunks,{type:rec.mimeType||"audio/webm"});if(!audio.size){livePhase="idle";liveStatus("No microphone audio received. Tap Talk to agent to retry.");return}try{livePhase="transcribing";liveStatus("Transcribing and understanding…");const result=await api("/v1/transcribe/"+$("lang").value,{method:"POST",headers:{"Content-Type":audio.type,"X-Audio-Consent":"confirmed"},body:audio});if(turn!==liveSerial||ctx.active!==sid)return;const transcript=(result.transcript||"").trim();if(!transcript){livePhase="idle";liveStatus("No clear speech recognized. Tap Talk to agent to try again.");return}livePhase="speaking";liveStatus("Agent is replying…");await sendTurn(transcript)}catch(e){livePhase="idle";liveStatus("Voice input unavailable: "+e.message+". Tap Talk to agent to retry.");showError(e)}};
-   function tick(){if(turn!==liveSerial||ctx.active!==sid||!liveVoice||rec.state!=="recording"||!analyser)return;analyser.getFloatTimeDomainData(samples);const rms=Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length),now=performance.now();if(rms>.007){loudFrames++;quietFrames=0;lastSound=now;if(loudFrames>=3)heard=true}else{quietFrames++;if(quietFrames>10&&!heard)loudFrames=0}if((heard&&now-lastSound>1100)||now-start>15000){rec.stop();return}liveFrame=requestAnimationFrame(tick)}
+   function tick(){if(turn!==liveSerial||ctx.active!==sid||!liveVoice||rec.state!=="recording"||!analyser)return;analyser.getFloatTimeDomainData(samples);const rms=Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length),now=performance.now();if(rms>.007){loudFrames++;quietFrames=0;lastSound=now;if(loudFrames>=3)heard=true}else{quietFrames++;if(quietFrames>10&&!heard)loudFrames=0}if((heard&&now-lastSound>750)||now-start>15000){rec.stop();return}liveFrame=requestAnimationFrame(tick)}
    rec.start(200);livePhase="listening";liveStatus(analyser?"Listening… speak, then pause or tap Finish speaking.":"Listening… tap Finish speaking when done.",true);if(analyser)liveFrame=requestAnimationFrame(tick);liveTimer=setTimeout(()=>{if(rec.state==="recording"){if(!analyser)liveForceSend=true;rec.stop()}},15000);return
   }catch(e){stopLiveCapture(true);if(turn===liveSerial){livePhase="idle";liveStatus("Microphone unavailable: "+e.message+". Allow microphone access and tap Talk to agent.");showError(e)}return}
  }
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech){stopLiveVoice();liveStatus("No compatible microphone recognition. Use text.");return}
- try{const sr=new Speech();recognition=sr;sr.lang=$("lang").value==="hi"?"hi-IN":"en-IN";sr.interimResults=false;sr.continuous=false;let received=false;sr.onresult=e=>{if(turn!==liveSerial||!liveVoice||ctx.active!==sid)return;received=true;livePhase="speaking";liveStatus("Understanding…");sendTurn(e.results[0][0].transcript).catch(showError)};sr.onerror=e=>{if(turn===liveSerial){livePhase="idle";liveStatus("Recognition error: "+e.error+". Tap Talk to agent to retry.")}};sr.onend=()=>{if(turn===liveSerial&&!received&&liveVoice){livePhase="idle";liveStatus("No speech detected. Tap Talk to agent to listen again.")}};livePhase="listening";liveStatus("Listening…",true);sr.start()}catch(e){livePhase="idle";liveStatus(e.message)}
+ try{const sr=new Speech();recognition=sr;sr.lang=$("lang").value==="hi"?"hi-IN":"en-IN";sr.interimResults=true;sr.continuous=false;let received=false;sr.onresult=e=>{if(turn!==liveSerial||!liveVoice||ctx.active!==sid)return;const result=e.results[e.resultIndex];$("details").value=result[0].transcript;if(!result.isFinal)return;received=true;livePhase="speaking";liveStatus("Understanding…");sendTurn(result[0].transcript).catch(showError)};sr.onerror=e=>{if(turn===liveSerial){livePhase="idle";liveStatus("Recognition error: "+e.error+". Tap Talk to agent to retry.")}};sr.onend=()=>{if(turn===liveSerial&&!received&&liveVoice){livePhase="idle";liveStatus("No speech detected. Tap Talk to agent to listen again.")}};livePhase="listening";liveStatus("Listening…",true);sr.start()}catch(e){livePhase="idle";liveStatus(e.message)}
 }
-function afterAgentSpeech(run){if(run===speechRun&&liveVoice&&ctx.active){livePhase="idle";listenNext()}}
+function afterAgentSpeech(run){if(run!==speechRun)return;finishActiveCaption();if(liveVoice&&ctx.active){livePhase="idle";listenNext()}}
 
-async function playCloneStream(response,run,label,setSpeaking){
+async function playCloneStream(response,run,label,setSpeaking,deadline=Infinity){
  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",played=false,done=false,failed=false;
  try{
   while(run===speechRun&&!done){
-   const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});let newline;
+   const part=await beforeDeadline(reader.read(),played?Infinity:deadline);if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});let newline;
    while((newline=buffer.indexOf("\n"))>=0&&run===speechRun){
     const raw=buffer.slice(0,newline);buffer=buffer.slice(newline+1);if(!raw)continue;const record=JSON.parse(raw);
     if(record.type==="done"){done=true;break}if(record.type==="error"){failed=true;break}if(record.type!=="audio")continue;
@@ -130,15 +158,25 @@ async function playCloneStream(response,run,label,setSpeaking){
  if(!done||failed){if(label)label.textContent="AI-cloned stream interrupted; see complete reply in chat."}
  afterAgentSpeech(run);return true;
 }
-async function speak(text,sid=ctx.active){
- const run=++speechRun;
+function beforeDeadline(p,deadline){
+ if(!Number.isFinite(deadline))return p;
+ let timer;return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Voice startup timeout")),Math.max(0,deadline-performance.now()))})]).finally(()=>clearTimeout(timer))
+}
+let finishActiveCaption=()=>{};
+async function speak(text,sid=ctx.active,caption=null){
+ finishActiveCaption();const run=++speechRun;
+ let ticker=null,position=0;const words=(text||"").split(/\s+/).filter(Boolean);
+ const finishCaption=()=>{clearInterval(ticker);ticker=null;if(caption)caption.textContent=text;};
+ finishActiveCaption=finishCaption;if(caption&&text&&$("speak-enabled").checked)caption.textContent="…";
+ const beginCaption=()=>{if(!caption||ticker||run!==speechRun)return;caption.textContent="";position=0;const advance=()=>{if(run!==speechRun){finishCaption();return}caption.textContent=words.slice(0,++position).join(" ");$("chat").scrollTop=$("chat").scrollHeight;if(position>=words.length){clearInterval(ticker);ticker=null;}};advance();if(position<words.length)ticker=setInterval(advance,170);};
+
  if(liveVoice&&ctx.active){livePhase="speaking";liveTracks(false);liveStatus("Agent speaking…")}
  if(promptAudio){promptAudio.pause();promptAudio=null}
  if("speechSynthesis" in window)window.speechSynthesis.cancel();
  $("callwave").classList.remove("speaking");
  if(!$("speak-enabled").checked||!text){afterAgentSpeech(run);return;}
  const label=$("voice-source"), english=$("lang").value!=="hi";
- const setSpeaking=value=>{if(run===speechRun)$("callwave").classList.toggle("speaking",value)};
+ const setSpeaking=value=>{if(run===speechRun){$("callwave").classList.toggle("speaking",value);if(value&&position===0)beginCaption()}};
  function deviceVoice(){
   if(run!==speechRun)return;
   if(label)label.textContent="Device voice · dynamic or unsupported prompt";
@@ -150,8 +188,8 @@ async function speak(text,sid=ctx.active){
  const clip=english&&Object.hasOwn(FIXED_CLONED_PROMPTS,text)&&FIXED_CLONED_PROMPTS[text];
  let source=clip?"/assets/voice/"+clip+".mp3":null,customURL=null,mode="fixed English prompt";
  if(!clip&&english&&sid&&ctx.health.dynamic_clone_configured){
-  if(label)label.textContent="Preparing AI-cloned voice · may wait in the short queue…";if(liveVoice)liveStatus("Preparing voice · short queue if busy…");
-  try{const response=await request("/v1/conversation/"+encodeURIComponent(sid)+"/voice/latest?stream=true",{method:"POST",timeoutMs:120000});if(response.headers.get("Content-Type")?.includes("application/x-ndjson")&&response.body){if(await playCloneStream(response,run,label,setSpeaking))return;deviceVoice();return}const blob=await response.blob();if(run!==speechRun)return;customURL=URL.createObjectURL(blob);source=customURL;mode="dynamic English reply"}catch(e){if(label)label.textContent="Dynamic clone unavailable, using device voice"}
+  const waitClone=$("wait-clone").checked,deadline=waitClone?Infinity:performance.now()+8000;if(label)label.textContent=waitClone?"Preparing AI-cloned voice · may take time…":"Preparing AI-cloned voice · fast fallback enabled";if(liveVoice)liveStatus("Preparing voice…");
+  try{const response=await request("/v1/conversation/"+encodeURIComponent(sid)+"/voice/latest?stream=true",{method:"POST",timeoutMs:waitClone?120000:8000});if(response.headers.get("Content-Type")?.includes("application/x-ndjson")&&response.body){if(await playCloneStream(response,run,label,setSpeaking,deadline))return;deviceVoice();return}const blob=await beforeDeadline(response.blob(),deadline);if(run!==speechRun)return;customURL=URL.createObjectURL(blob);source=customURL;mode="dynamic English reply"}catch(e){if(label)label.textContent="Dynamic clone unavailable, using device voice"}
  }
  if(run!==speechRun)return;
  if(!source||!("Audio" in window)){deviceVoice();return}
@@ -206,13 +244,13 @@ function showOutcome(r){
  return o;
 }
 function pendingOutcome(){const box=$("decision");box.className="decision";delete box.dataset.state;box.textContent="Awaiting customer response."}
-function chatMessage(role,text){const box=$("chat");box.querySelector(".chat-empty")?.remove();const item=el("div",undefined,"message "+role);item.append(el("small",role==="agent"?"ShiftRelay agent":"Customer"),el("div",text,"body"));box.append(item);box.scrollTop=box.scrollHeight}
+function chatMessage(role,text){const box=$("chat");box.querySelector(".chat-empty")?.remove();const item=el("div",undefined,"message "+role),body=el("div",text,"body");item.append(el("small",role==="agent"?"ShiftRelay agent":"Customer"),body);box.append(item);box.scrollTop=box.scrollHeight;return body}
 function setCallActive(active){$("session-caption").textContent=active?"Session active":"Session completed";$("start-voice").disabled=active;$("start-call").disabled=active;$("voice-turn").disabled=!active;if(!active&&liveVoice)stopLiveVoice();$("end-call").disabled=!active;$("submit").disabled=!active;$("details").disabled=!active;$("no-answer").disabled=!active;$("visit").disabled=active;$("lang").disabled=active;configureSpeechControls()}
 function confirmVoiceConsent(){if($("voice-consent").checked)return true;if(!window.confirm("Allow automatic transcription and sending of your microphone responses? Hosted mode uses Groq Whisper; browser recognition otherwise. Use only your own consented/mock audio."))return false;$("voice-consent").checked=true;return true}
 async function activateVoice(){if(!confirmVoiceConsent())return false;liveVoice=true;livePhase="connecting";$("speak-enabled").checked=true;try{liveStatus("Allow microphone access…");await prepareLiveMic();return true}catch(e){stopLiveVoice();liveStatus("Microphone access failed: "+e.message);showError(e);return false}}
 $("start-voice").onclick=async()=>{if(ctx.active)return;if(!ctx.connected){toast("Connect your workspace first.",true);return}$("start-voice").disabled=true;if(!await activateVoice()){$("start-voice").disabled=false;return}liveStatus("Connecting voice session…");await $("start-call").onclick();if(!ctx.active)stopLiveVoice()};
 $("voice-turn").onclick=async()=>{if(!ctx.active||turnInFlight)return;if(liveRecording?.state==="recording"){liveForceSend=true;liveRecording.stop();return}if(livePhase==="listening"&&recognition){try{recognition.stop()}catch{}return}if(!await activateVoice())return;++speechRun;if(promptAudio){promptAudio.pause();promptAudio=null}if(window.speechSynthesis)window.speechSynthesis.cancel();livePhase="idle";await listenNext()};
-$("start-call").onclick=async()=>{try{requireConnection();if(!$("visit").value)throw Error("Select an open mock visit.");const r=await api("/v1/conversation/start",{method:"POST",body:JSON.stringify({visit_id:$("visit").value,language:$("lang").value})});ctx.active=r.session_id;ctx.turns=0;$("chat").replaceChildren();chatMessage("agent",r.prompt);$("call-state").textContent="Conversation active";$("conversation-meta").textContent="Live bounded session · "+r.language.toUpperCase();$("turn-counter").textContent="0 / "+r.max_turns+" turns";pendingOutcome();setCallActive(true);speak(r.prompt);$("details").focus()}catch(e){showError(e)}};
+$("start-call").onclick=async()=>{try{requireConnection();if(!$("visit").value)throw Error("Select an open mock visit.");const r=await api("/v1/conversation/start",{method:"POST",body:JSON.stringify({visit_id:$("visit").value,language:$("lang").value})});ctx.active=r.session_id;ctx.turns=0;$("chat").replaceChildren();const caption=chatMessage("agent",r.prompt);$("call-state").textContent="Conversation active";$("conversation-meta").textContent="Live bounded session · "+r.language.toUpperCase();$("turn-counter").textContent="0 / "+r.max_turns+" turns";pendingOutcome();setCallActive(true);speak(r.prompt,ctx.active,liveVoice?caption:null);$("details").focus()}catch(e){showError(e)}};
 let turnInFlight=false;
 async function sendTurn(text){
  if(turnInFlight)return;
@@ -220,7 +258,7 @@ async function sendTurn(text){
  const sid=ctx.active;turnInFlight=true;if(liveRecording){liveSerial++;stopLiveCapture()}$("submit").disabled=true;$("no-answer").disabled=true;$("end-call").disabled=true;$("voice-turn").disabled=true;
  try{chatMessage("customer",text||"(no answer)");const r=await api("/v1/conversation/"+encodeURIComponent(sid)+"/turn",{method:"POST",body:JSON.stringify({text:text||null})});ctx.turns++;
  if(r.action==="stop"||r.action==="already_closed"){const outcome=showOutcome(r);chatMessage("agent",outcome.reason);speak(outcome.reply,sid);$("call-state").textContent="Session closed";$("conversation-meta").textContent="Outcome · "+outcome.title;ctx.active=null;setCallActive(false)}
- else{const reply=[r.answer,r.prompt].filter(Boolean).join(" ");chatMessage("agent",reply||"Continue");speak(reply,sid);$("conversation-meta").textContent="Active · "+formatValue(r.action)}
+ else{const reply=[r.answer,r.prompt].filter(Boolean).join(" ");const caption=chatMessage("agent",reply||"Continue");speak(reply,sid,liveVoice?caption:null);$("conversation-meta").textContent="Active · "+formatValue(r.action)}
  $("turn-counter").textContent=ctx.turns+" turns";$("details").value="";await refreshAll().catch(()=>{});
  }catch(e){chatMessage("agent","Unable to process that request. "+e.message);showError(e);if(liveVoice){livePhase="idle";liveStatus("That request failed. Tap Talk to agent to retry.")}}finally{turnInFlight=false;$("submit").disabled=!ctx.active;$("no-answer").disabled=!ctx.active;$("end-call").disabled=!ctx.active;$("voice-turn").disabled=!ctx.active||["connecting","transcribing"].includes(livePhase)}
 }
@@ -229,11 +267,19 @@ document.querySelectorAll("[data-fill]").forEach(b=>b.onclick=()=>{if(!ctx.activ
 $("no-answer").onclick=()=>sendTurn(null).catch(showError);
 $("end-call").onclick=async()=>{if(!ctx.active||turnInFlight)return;stopLiveVoice();try{const r=await api("/v1/conversation/"+encodeURIComponent(ctx.active)+"/end",{method:"POST"});const outcome=showOutcome(r);chatMessage("agent",outcome.reason);speak(outcome.reply);$("call-state").textContent="Session closed";$("conversation-meta").textContent="Outcome · "+outcome.title;ctx.active=null;setCallActive(false);await refreshAll()}catch(e){showError(e)}};
 async function transcribeAudio(file){
- if(!ctx.active)return;const sid=ctx.active;
+ if(!ctx.active){$("speech-status").textContent="Start a conversation before transcribing.";return}
+ const sid=ctx.active;
+ const ext=(file.name||"").split(".").pop().toLowerCase();
+ const mediaTypes={wav:"audio/wav",mp3:"audio/mpeg",m4a:"audio/mp4",mp4:"audio/mp4",ogg:"audio/ogg",webm:"audio/webm",flac:"audio/flac"};
+ const aliases={"audio/x-m4a":"audio/mp4","audio/mp3":"audio/mpeg","audio/wave":"audio/wav","audio/x-flac":"audio/flac"};
+ const raw=(file.type||"").split(";")[0].toLowerCase();const media=aliases[raw]||raw||mediaTypes[ext];
+ if(!["audio/webm","audio/ogg","audio/wav","audio/x-wav","audio/mp4","audio/mpeg","audio/flac"].includes(media)){$("speech-status").textContent="Unsupported audio type. Choose WAV, MP3, M4A, WebM, Ogg or FLAC.";return}
+ if(file.size>(ctx.health.public_mode?2000000:5000000)){$("speech-status").textContent="Audio clip too large. Choose a shorter clip (max 2 MB in hosted mode).";return}
+
  const consent=window.confirm("Transcribe this mock or consented voice clip? Hosted mode sends this short audio to Groq Whisper for speech recognition. It is not saved in ShiftRelay.");
  if(!consent){$("speech-status").textContent="Audio was not sent.";return}
  $("speech-status").textContent="Transcribing audio…";
- try{const r=await api("/v1/transcribe/"+$("lang").value,{method:"POST",headers:{"Content-Type":file.type||"audio/wav","X-Audio-Consent":"confirmed"},body:file});
+ try{const r=await api("/v1/transcribe/"+$("lang").value,{method:"POST",headers:{"Content-Type":media,"X-Audio-Consent":"confirmed"},body:file});
  if(ctx.active!==sid)return;$("details").value=r.transcript||"";$("speech-status").textContent=r.transcript?"Transcript captured. Review and correct it before sending.":"No speech detected. Try again or type your response.";$("details").focus()
  }catch(e){$("speech-status").textContent="Could not transcribe: "+e.message;showError(e)}
 }
@@ -256,6 +302,11 @@ $("mic").onclick=async()=>{
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!Speech){$("speech-status").textContent="No microphone transcription support. Type your response.";return}
  try{recognition=new Speech();recognition.lang=$("lang").value==="hi"?"hi-IN":"en-IN";recognition.interimResults=false;recognition.maxAlternatives=1;recognition.onstart=()=>{$("speech-status").textContent="Listening…";$("mic").disabled=true};recognition.onresult=e=>{$("details").value=e.results[0][0].transcript;$("speech-status").textContent="Transcript captured; review before sending."};recognition.onerror=e=>$("speech-status").textContent="Dictation error: "+e.error;recognition.onend=()=>{$("mic").disabled=!ctx.active};recognition.start()}catch(e){showError(e)}
+};
+$("audio-file-button").onclick=()=>{$("recording").click()};
+$("recording").onchange=()=>{
+ const selected=$("recording").files[0];configureSpeechControls();
+ if(selected)$("speech-status").textContent=selected.name.slice(0,80)+(ctx.active?" selected. Click Transcribe to review the text.":" selected. Start a conversation to transcribe.");
 };
 $("transcribe").onclick=async()=>{const file=$("recording").files[0];if(!file)return toast("Choose an audio file first.",true);await transcribeAudio(file)};
 
