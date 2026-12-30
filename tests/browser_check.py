@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 def main():
     with sync_playwright() as p:
-        b=p.chromium.launch(headless=True,args=["--no-sandbox","--disable-dev-shm-usage"])
+        b=p.chromium.launch(headless=True,args=["--no-sandbox","--disable-dev-shm-usage","--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"])
         page=b.new_page(viewport={"width":1440,"height":1000})
         page.goto("http://127.0.0.1:8000",wait_until="domcontentloaded")
         page.locator("#token").fill(os.environ["AGENT_API_TOKEN"])
@@ -62,6 +62,28 @@ def main():
         assert "{" not in mobile.locator("#decision").inner_text()
         assert mobile.evaluate("document.documentElement.scrollWidth - innerWidth")<=1
         mobile.screenshot(path=str(ROOT/"results/studio-mobile.png"),full_page=True)
+        # Real browser MediaRecorder with a synthetic fake microphone; intercept only the
+        # transcription provider because CI has no live user microphone / API consent.
+        voice=b.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,permissions=["microphone"])
+        voice.route("**/health",lambda route:route.fulfill(status=200,json={"status":"ok","public_mode":False,"transcription_enabled":True,"dynamic_clone_configured":False}))
+        captured=[]
+        def transcribe(route):
+            req=route.request;body=req.post_data_buffer
+            assert body and len(body)>10 and req.headers.get("x-audio-consent")=="confirmed"
+            captured.append(len(body));transcript="Yes, I would like to confirm my appointment." if len(captured)==1 else "Fridge not cooling, landmark: Clock Tower, 09:00"
+            route.fulfill(status=200,json={"transcript":transcript})
+        voice.route("**/v1/transcribe/en",transcribe)
+        voice.goto("http://127.0.0.1:8000",wait_until="domcontentloaded");voice.locator("#token").fill(os.environ["AGENT_API_TOKEN"]);voice.locator("#connect").click();voice.wait_for_function("document.querySelector('#kpi-calls').textContent !== '—'")
+        voice.evaluate("setView('playground')");voice.locator("#visit").select_option("V04");voice.locator("#voice-consent").check();voice.locator("#start-voice").click()
+        voice.wait_for_function("document.querySelector('#voice-turn').textContent.includes('Finish speaking')",timeout=30000)
+        voice.wait_for_timeout(1100);voice.locator("#voice-turn").click()
+        voice.wait_for_function("document.querySelector('#chat').textContent.includes('Describe appliance')",timeout=30000)
+        assert 'confirm my appointment' in voice.locator('#chat').inner_text() and len(captured)==1
+        voice.wait_for_function("document.querySelector('#voice-turn').textContent.includes('Finish speaking')",timeout=30000)
+        voice.wait_for_timeout(1100);voice.locator("#voice-turn").click()
+        voice.wait_for_function("document.querySelector('#session-caption').textContent === 'Session completed'",timeout=30000)
+        assert len(captured)==2 and 'Fridge not cooling' in voice.locator('#chat').inner_text()
+        assert voice.evaluate("liveStream === null && !liveVoice")
         b.close()
-    print("PASS: actual browser agent configuration, conversation, signed webhook, coverage and responsive console")
+    print("PASS: actual browser console, webhooks, mobile layout and fake microphone MediaRecorder automatic conversation (provider mocked)")
 if __name__=="__main__":main()
