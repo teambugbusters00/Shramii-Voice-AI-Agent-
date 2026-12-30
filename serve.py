@@ -1,5 +1,5 @@
 """ShiftRelay workspace API. All hosted review data is fictional; no outbound real calls."""
-import os,hmac,threading,tempfile,subprocess,json,secrets,copy
+import os,hmac,threading,tempfile,subprocess,json,secrets,copy,re,unicodedata
 import requests
 from pathlib import Path
 from typing import Optional,Literal
@@ -21,6 +21,14 @@ _asr_budget_lock=threading.Lock()
 _asr_requests=0
 
 def asr_available():return bool(os.getenv("GROQ_API_KEY"))
+def clone_available():
+    url=os.getenv("SHIFTRELAY_VOICE_SERVICE_URL","")
+    return bool(re.fullmatch(r"https://[a-z0-9-]+\.onrender\.com",url)) and bool(os.getenv("SHIFTRELAY_VOICE_SERVICE_TOKEN"))
+def safe_voice_text(text):
+    text=text.replace("₹","Rs. ").replace("–","-").replace("—","-").replace("’","'")
+    text=unicodedata.normalize('NFKD',text).encode('ascii','ignore').decode().strip()
+    return text if 0<len(text)<=165 else None
+
 
 def hosted_transcribe(data,language,media):
     global _asr_requests
@@ -61,7 +69,7 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
     app=FastAPI(title="ShiftRelay Voice Operations API",version="2.0.0",docs_url=None,redoc_url=None,openapi_url=None)
     knowledge_items=copy.deepcopy(FAQ)
     graph=make_graph(db,knowledge_items);lock=threading.RLock();conversations={};session_meta={}
-    config=AgentConfig();asr_count=0
+    config=AgentConfig();asr_count=0;dynamic_voice_count=0
     voice=PiperVoiceAdapter(tts_dir) if tts_dir else None
     speech=VoskAdapter(asr_dir) if asr_dir else None
     signing_key=webhook_secret(token)
@@ -105,7 +113,7 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
     @app.get("/",include_in_schema=False)
     def dashboard():return FileResponse(ROOT/"web/index.html",headers={"Cache-Control":"no-store"})
     @app.get("/health")
-    def health():return {"status":"ok","scope":"mock booking service","voice_enabled":voice is not None,"transcription_enabled":speech is not None or asr_available(),"public_mode":False,"api_version":"2.0"}
+    def health():return {"status":"ok","scope":"mock booking service","voice_enabled":voice is not None,"transcription_enabled":speech is not None or asr_available(),"public_mode":False,"dynamic_clone_configured":clone_available(),"api_version":"2.0"}
     @app.get("/v1/agent",dependencies=protected)
     def get_agent():
         with lock:return {"config":config.model_dump(),"safety":{"urgent_handoff":True,"opt_out":True,"double_booking_guard":True,"max_detail_extractions_per_call":1,"model_max_output_tokens":192},"model_mode":select_provider(config.model_provider),"providers":provider_status(),"scope":"per workspace; changes apply to new calls"}
@@ -149,7 +157,7 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
             s.MAX_TURNS=config.max_turns;s.MAX_INPUT_ESTIMATE=config.input_token_estimate;s.IDLE_SECONDS=config.idle_seconds;s.INVALID_RETRIES=config.invalid_retries;s.OFF_TOPIC_REDIRECTS=config.off_topic_redirects
             conversations[sid]=s
             prompt=config.greeting_hi if language=="hi" else config.greeting_en
-            session_meta[sid]={"started_at":utcnow(),"model_provider":config.model_provider,"history":[{"role":"agent","text":prompt,"at":utcnow()}]}
+            session_meta[sid]={"started_at":utcnow(),"model_provider":config.model_provider,"clone_allowed":language=="en" and config.greeting_en==AgentConfig().greeting_en and knowledge_items==FAQ,"voice_generated":set(),"history":[{"role":"agent","text":prompt,"at":utcnow()}]}
             return {"session_id":sid,"prompt":prompt,"language":language,"max_turns":s.MAX_TURNS,"policy":session_details(sid)["policy"]}
     @app.post("/v1/conversation/{sid}/turn",dependencies=protected)
     def conversation_turn(sid:str,body:ConversationTurn):
@@ -215,6 +223,26 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
         with lock,tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"prompt.wav";voice.speak(text,body.language,path)
             return Response(path.read_bytes(),media_type="audio/wav",headers={"Cache-Control":"no-store"})
+    @app.post("/v1/conversation/{sid}/voice/latest",dependencies=protected)
+    def clone_latest(sid:str):
+        nonlocal dynamic_voice_count
+        if not clone_available():raise HTTPException(503,"Dynamic clone service is not configured")
+        with lock:
+            if sid not in session_meta:raise HTTPException(404,"Unknown session")
+            meta=session_meta[sid]
+            if not meta["clone_allowed"]:raise HTTPException(403,"AI voice only supports the original English agent configuration")
+            history=meta["history"]
+            if not history or history[-1]["role"]!="agent":raise HTTPException(409,"No agent reply available")
+            index=len(history)-1;text=safe_voice_text(history[-1]["text"])
+            if not text:raise HTTPException(422,"This reply is unsupported by the clone service")
+            if index in meta["voice_generated"]:raise HTTPException(409,"This reply was already requested")
+            if dynamic_voice_count>=5:raise HTTPException(429,"Workspace voice synthesis budget reached")
+            dynamic_voice_count+=1;meta["voice_generated"].add(index)
+        try:
+            r=requests.post(os.environ["SHIFTRELAY_VOICE_SERVICE_URL"]+"/synthesize",headers={"Authorization":"Bearer "+os.environ["SHIFTRELAY_VOICE_SERVICE_TOKEN"]},json={"text":text},timeout=110)
+            if not r.ok or not r.headers.get("Content-Type","").startswith("audio/wav") or not r.content.startswith(b"RIFF") or len(r.content)>1200000:raise HTTPException(502,"Dynamic voice temporarily unavailable")
+            return Response(r.content,media_type="audio/wav",headers={"Cache-Control":"no-store","X-Voice-Source":"ai-cloned-live"})
+        except requests.RequestException:raise HTTPException(502,"Dynamic voice server timed out")
     @app.post("/v1/transcribe/{language}",dependencies=protected)
     async def transcribe(language:Literal["hi","en"],request:Request):
         nonlocal asr_count

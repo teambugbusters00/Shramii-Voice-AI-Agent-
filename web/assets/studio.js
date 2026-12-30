@@ -10,7 +10,7 @@ function setView(view){if(!titles[view])return;ctx.view=view;document.querySelec
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>setView(b.dataset.view));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>setView(b.dataset.go));$("menu").onclick=()=>$("sidebar").classList.toggle("open");
 function showError(e){toast(String(e.message||e),true)}
 async function request(path,options={}){
- const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),35000);
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),options.timeoutMs||35000);
  try{const headers={...(options.headers||{})};if(ctx.key)headers.Authorization="Bearer "+ctx.key;if(typeof options.body==="string"&&!headers["Content-Type"])headers["Content-Type"]="application/json";
  const res=await fetch(ctx.base+path,{...options,headers,signal:controller.signal});
  if(!res.ok){let msg="HTTP "+res.status;try{const p=await res.json();msg=typeof p.detail==="string"?p.detail:JSON.stringify(p.detail||p)}catch{}throw new Error(msg)}
@@ -19,7 +19,7 @@ async function request(path,options={}){
 }
 async function api(path,opts={}){return(await request(path,opts)).json()}
 async function bootstrap(){
- try{const r=await fetch("/health");if(!r.ok)throw Error("Service health check failed");ctx.health=await r.json();ctx.publicMode=!!ctx.health.public_mode;
+ try{const r=await fetch("/health");if(!r.ok)throw Error("Service health check failed");ctx.health=await r.json();ctx.publicMode=!!ctx.health.public_mode;if(ctx.health.dynamic_clone_configured)$("voice-source").textContent="AI-synthesized Vijay voice for English replies; device fallback is labeled.";
  if(ctx.publicMode){
   $("token").type="password";$("token").readOnly=true;let saved;try{saved=JSON.parse(sessionStorage.getItem("shiftrelay_workspace_v2")||"null")}catch{}
   if(saved?.base&&saved?.key){ctx.base=saved.base;ctx.key=saved.key;try{await api("/v1/agent");await connected();return}catch{sessionStorage.removeItem("shiftrelay_workspace_v2");ctx.key="";ctx.base=""}}
@@ -41,7 +41,7 @@ function table(items,columns,select){if(!items.length)return el("div","No record
  items.forEach(row=>{const r=el("tr");if(select){r.className="clickable";r.tabIndex=0;r.onclick=()=>select(row);r.onkeydown=e=>{if(e.key==="Enter")select(row)}}
  columns.forEach(([prop,caption,kind])=>{const td=el("td");if(kind==="tag")td.append(tag(row[prop]));else if(kind==="date")td.textContent=row[prop]?new Date(row[prop]).toLocaleString():"—";else td.textContent=formatValue(row[prop]);r.append(td)});body.append(r)});t.append(body);return t}
 function miniList(id,pairs){const w=$(id);w.replaceChildren();pairs.forEach(([k,v])=>{const row=el("div");row.append(el("span",k),el("strong",v));w.append(row)})}
-function updateConfigUI(){if(!ctx.agent)return;const a=ctx.agent.config;miniList("agent-summary",[["Agent",a.name],["Default language",a.language==="hi"?"Hindi":"English"],["Model",ctx.agent.model_mode],["Turn budget",a.max_turns],["Token budget",a.input_token_estimate]]);miniList("runtime-summary",[["Selected model",ctx.agent.model_mode],["Groq",ctx.agent.providers?.groq?"Configured":"Not configured"],["Gemini",ctx.agent.providers?.gemini?"Configured":"Not configured"],["Speech output","AI-synthesized Vijay voice (fixed English prompts); device fallback"],["Speech input",ctx.health.transcription_enabled?(ctx.health.transcription_provider==="groq_whisper"?"Groq Whisper + mic":"Offline Vosk + mic"):"Device dictation / typed text"],["Fallback","Deterministic safety rules"],["Workspace","Isolated mock data"]]);
+function updateConfigUI(){if(!ctx.agent)return;const a=ctx.agent.config;miniList("agent-summary",[["Agent",a.name],["Default language",a.language==="hi"?"Hindi":"English"],["Model",ctx.agent.model_mode],["Turn budget",a.max_turns],["Token budget",a.input_token_estimate]]);miniList("runtime-summary",[["Selected model",ctx.agent.model_mode],["Groq",ctx.agent.providers?.groq?"Configured":"Not configured"],["Gemini",ctx.agent.providers?.gemini?"Configured":"Not configured"],["Speech output",ctx.health.dynamic_clone_configured?"AI-synthesized Vijay voice; dynamic English replies and labeled fallback":"AI-synthesized Vijay voice (fixed English prompts); device fallback"],["Speech input",ctx.health.transcription_enabled?(ctx.health.transcription_provider==="groq_whisper"?"Groq Whisper + mic":"Offline Vosk + mic"):"Device dictation / typed text"],["Fallback","Deterministic safety rules"],["Workspace","Isolated mock data"]]);
  if(!ctx.configDirty){const map={name:"name",provider:"model_provider",language:"language",en:"greeting_en",hi:"greeting_hi",rate:"voice_rate",faq:"faq_enabled",turns:"max_turns",budget:"input_token_estimate",timeout:"idle_seconds",retry:"invalid_retries",redirect:"off_topic_redirects"};Object.entries(map).forEach(([id,k])=>{$("cfg-"+id).value=String(a[k])});$("lang").value=a.language}}
 async function refreshAll(){
  requireConnection();const [m,a,v,s,c,h]=await Promise.all([api("/v1/metrics"),api("/v1/agent"),api("/v1/visits"),api("/v1/schedule"),api("/v1/calls"),api("/v1/human-review")]);ctx.agent=a;ctx.visits=v.items;
@@ -99,7 +99,7 @@ async function listenNext(){
 }
 function afterAgentSpeech(run){if(run===speechRun&&liveVoice&&ctx.active)listenNext()}
 
-function speak(text){
+async function speak(text,sid=ctx.active){
  const run=++speechRun;
  if(promptAudio){promptAudio.pause();promptAudio=null}
  if("speechSynthesis" in window)window.speechSynthesis.cancel();
@@ -116,13 +116,19 @@ function speak(text){
   u.onend=u.onerror=()=>{setSpeaking(false);afterAgentSpeech(run)};window.speechSynthesis.speak(u);
  }
  const clip=english&&Object.hasOwn(FIXED_CLONED_PROMPTS,text)&&FIXED_CLONED_PROMPTS[text];
- if(!clip||!("Audio" in window)){deviceVoice();return}
- const audio=new Audio("/assets/voice/"+clip+".mp3");promptAudio=audio;
+ let source=clip?"/assets/voice/"+clip+".mp3":null,customURL=null,mode="fixed English prompt";
+ if(!clip&&english&&sid&&ctx.health.dynamic_clone_configured){
+  if(label)label.textContent="Generating live AI-cloned voice…";if(liveVoice)liveStatus("Agent is generating voice…");
+  try{const response=await request("/v1/conversation/"+encodeURIComponent(sid)+"/voice/latest",{method:"POST",timeoutMs:120000});const blob=await response.blob();if(run!==speechRun)return;customURL=URL.createObjectURL(blob);source=customURL;mode="dynamic English reply"}catch(e){if(label)label.textContent="Dynamic clone unavailable, using device voice"}
+ }
+ if(run!==speechRun)return;
+ if(!source||!("Audio" in window)){deviceVoice();return}
+ const audio=new Audio(source);promptAudio=audio;const dispose=()=>{if(customURL){URL.revokeObjectURL(customURL);customURL=null}};
  audio.playbackRate=Math.min(1.2,Math.max(0.8,ctx.agent?.config.voice_rate||1));
  let failed=false;
- function fallback(){if(failed||run!==speechRun)return;failed=true;audio.pause();promptAudio=null;setSpeaking(false);deviceVoice()}
- audio.onplay=()=>{if(run===speechRun){if(label)label.textContent="AI-synthesized Vijay voice · fixed English prompt";setSpeaking(true)}};
- audio.onended=()=>{if(run===speechRun){promptAudio=null;setSpeaking(false);afterAgentSpeech(run)}};
+ function fallback(){if(failed||run!==speechRun)return;failed=true;audio.pause();dispose();promptAudio=null;setSpeaking(false);deviceVoice()}
+ audio.onplay=()=>{if(run===speechRun){if(label)label.textContent="AI-synthesized Vijay voice · "+mode;setSpeaking(true)}};
+ audio.onended=()=>{if(run===speechRun){promptAudio=null;dispose();setSpeaking(false);afterAgentSpeech(run)}};
  audio.onerror=fallback;
  audio.play().catch(fallback);
 }
@@ -136,8 +142,8 @@ async function sendTurn(text){
  if(!ctx.active)throw Error("Start a conversation first.");
  const sid=ctx.active;if(liveRecording){liveSerial++;stopLiveCapture()}$("submit").disabled=true;
  try{chatMessage("customer",text||"(no answer)");const r=await api("/v1/conversation/"+encodeURIComponent(sid)+"/turn",{method:"POST",body:JSON.stringify({text:text||null})});ctx.turns++;
- if(r.action==="stop"||r.action==="already_closed"){let result=r.graph_result||{};const reply=result.reason||r.reason||"Conversation closed.";chatMessage("agent",reply);speak(reply);$("decision").textContent=pretty({decision:result.decision||r.reason,reason:reply,replacement:result.replacement||null,estimated_input_tokens:r.estimated_input_tokens??null});$("decision").className="decision success";$("call-state").textContent="Session closed";$("conversation-meta").textContent="Terminal outcome · "+formatValue(result.decision||r.reason);ctx.active=null;setCallActive(false)}
- else{const reply=[r.answer,r.prompt].filter(Boolean).join(" ");chatMessage("agent",reply||"Continue");speak(reply);$("conversation-meta").textContent="Active · "+formatValue(r.action)}
+ if(r.action==="stop"||r.action==="already_closed"){let result=r.graph_result||{};const reply=result.reason||r.reason||"Conversation closed.";chatMessage("agent",reply);speak(reply,sid);$("decision").textContent=pretty({decision:result.decision||r.reason,reason:reply,replacement:result.replacement||null,estimated_input_tokens:r.estimated_input_tokens??null});$("decision").className="decision success";$("call-state").textContent="Session closed";$("conversation-meta").textContent="Terminal outcome · "+formatValue(result.decision||r.reason);ctx.active=null;setCallActive(false)}
+ else{const reply=[r.answer,r.prompt].filter(Boolean).join(" ");chatMessage("agent",reply||"Continue");speak(reply,sid);$("conversation-meta").textContent="Active · "+formatValue(r.action)}
  $("turn-counter").textContent=ctx.turns+" turns";$("details").value="";await refreshAll().catch(()=>{});
  }catch(e){chatMessage("agent","Unable to process that request. "+e.message);showError(e)}finally{$("submit").disabled=!ctx.active}
 }
