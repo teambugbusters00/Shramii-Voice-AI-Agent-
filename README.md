@@ -11,6 +11,8 @@ A consent-safe, three-agent repair-visit confirmation and dispatch system with *
 
 - **[Successful LangSmith trace (V01 confirmation)](https://aws.smith.langchain.com/public/536b79cb-034c-42d2-8ad0-60be58685614/r)** · **[Failed LangSmith trace (intentional V99 unknown visit)](https://aws.smith.langchain.com/public/fe3030da-c43d-4899-b56b-26d49b0890a8/r)** · [Verified hosted trace CI](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52833687951). Both are complete graph roots using fictional data.
 
+The dashboard includes a responsive connected workflow and scaling graph, a dedicated **Voice Cloning** model page, and **Observability** with the verified public LangSmith traces. The workflow map reports recorded input-token estimates rather than fabricated billed usage. Mobile uses a vertical diagram so all nodes fit the viewport.
+
 Both hosted services are on free Render instances and may sleep. Before testing, open the [main service health check](https://shramii-shiftrelay-vijay.onrender.com/health) and [voice engine health check](https://shramii-shiftrelay-voice-engine.onrender.com/health), wait until both report healthy, and then open the main application.
 
 1. Enter **Voice Playground**, select a fictional open visit and English.

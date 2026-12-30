@@ -14,7 +14,7 @@ def main():
         page.wait_for_function("document.querySelector('#kpi-calls').textContent === '0'")
         assert page.locator('.kg-card').is_visible()
         assert page.locator('#kg-token-estimate').text_content()=="0"
-        assert page.locator('.kg-svg .kg-node').count()==12
+        assert page.locator('.kg-desktop .kg-node').count()==16
         page.screenshot(path=str(ROOT/"results/studio-overview.png"),full_page=True)
         page.locator('[data-view="studio"]').click()
         page.locator("#cfg-name").fill("ShiftRelay Test Agent")
@@ -61,6 +61,9 @@ def main():
         mobile=b.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
         mobile.goto("http://127.0.0.1:8000",wait_until="domcontentloaded")
         assert mobile.evaluate("document.documentElement.scrollWidth - innerWidth")<=1
+        assert mobile.locator(".kg-mobile").is_visible()
+        assert not mobile.locator(".kg-desktop").is_visible()
+        assert mobile.evaluate("document.querySelector(\".kg-mobile\").getBoundingClientRect().width <= innerWidth")
         mobile.locator("#token").fill(os.environ["AGENT_API_TOKEN"])
         mobile.locator("#connect").click()
         mobile.wait_for_function("document.querySelector('#kpi-calls').textContent !== '—'")
