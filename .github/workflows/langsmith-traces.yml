@@ -16,6 +16,7 @@ jobs:
       LANGSMITH_WORKSPACE_ID: ${{ secrets.LANGSMITH_WORKSPACE_ID }}
       LANGSMITH_ENDPOINT: ${{ vars.LANGSMITH_ENDPOINT || 'https://aws.api.smith.langchain.com' }}
       LANGSMITH_TRACING: 'true'
+      LANGSMITH_SHARE_SYNTHETIC_TRACES: 'true'
       LANGSMITH_PROJECT: shramii-assignment-synthetic-verification
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -33,7 +34,7 @@ jobs:
           import json, pathlib
           for name in ("successful", "failed"):
               p = json.loads(pathlib.Path("results", f"trace_{name}.json").read_text())
-              assert p["mode"] == "hosted_verified" and p.get("verified_hosted_url")
+              assert p["mode"] == "hosted_verified" and p.get("verified_hosted_url") and p.get("verified_public_url")
               assert (p["observed_error"] is None) == (name == "successful")
           PY
       - uses: actions/upload-artifact@v4
