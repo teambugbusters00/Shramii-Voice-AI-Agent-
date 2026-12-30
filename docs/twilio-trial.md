@@ -16,3 +16,7 @@ Official references: https://www.twilio.com/docs/voice/twiml/gather and https://
 ## Optional owner-issued outbound trial code
 
 Set a random 32+ character `TWILIO_TEST_TRIGGER` and an absolute Unix-seconds `TWILIO_TEST_EXPIRY` at most 15 minutes in the future. The Voice Playground accepts a verified number, explicit consent and the code. The phone test endpoint only dials an allowlisted number with a 90-second limit, and consumes the code before attempting the request. No automatic retry on errors or timeouts. Remove the trigger after use; never disclose it publicly. No outbound call can start when the code is absent or expired, and the carrier also enforces trial restrictions.
+
+
+## Voice playback
+The signed trial bridge uses the pre-approved public AI-cloned greeting, details and known outcome audio via TwiML `Play`; it discloses synthetic speech and the fictional scenario. Unsupported/dynamic replies use Twilio `Say` (not cloned voice), avoiding synchronous free-CPU inference inside Twilio's webhook deadline. Speech input and DTMF use bounded `Gather`. This is verified through local signed TwiML tests; no live phone delivery is claimed and trial recipient restrictions still apply. No call is placed without verified caller, explicit consent and owner-issued one-use authorization.

@@ -35,14 +35,17 @@ def signature(token,url,pairs):
     raw=url+"".join(k+v for k in sorted(grouped) for v in sorted(grouped[k]))
     return base64.b64encode(hmac.new(token.encode(),raw.encode(),hashlib.sha1).digest()).decode()
 
-def xml(prompt,action=None,stage="choice"):
+def xml(prompt,action=None,stage="choice",clip=None,disclosure=None,closing=None):
     root=Element("Response")
     if action:
         attrs={"input":"dtmf speech" if stage=="choice" else "speech","action":action,"method":"POST","timeout":"5","speechTimeout":"auto","language":"en-US","actionOnEmptyResult":"true"}
         if stage=="choice":attrs["numDigits"]="1"
         parent=SubElement(root,"Gather",attrs)
     else:parent=root
-    SubElement(parent,"Say",{"language":"en-US"}).text=prompt
+    if disclosure:SubElement(parent,"Say",{"language":"en-US"}).text=disclosure
+    if clip:SubElement(parent,"Play").text=clip
+    else:SubElement(parent,"Say",{"language":"en-US"}).text=prompt
+    if closing:SubElement(parent,"Say",{"language":"en-US"}).text=closing
     if not action:SubElement(root,"Hangup")
     return tostring(root,encoding="unicode")
 
@@ -70,6 +73,12 @@ def mount_twilio(app):
         return conf,form
     def reply(body):return Response(body,media_type="application/xml",headers={"Cache-Control":"no-store"})
     def url(conf,step):return conf["TWILIO_WEBHOOK_BASE"].rstrip("/")+"/twilio/turn?step="+str(step)
+    # Only the six already-consented, published synthesized prompts may be played.
+    def clip_url(conf,name):
+        if name not in ("greeting","details","confirmed","no-answer","cancelled","closed"):return None
+        return conf["TWILIO_WEBHOOK_BASE"].rstrip("/")+"/assets/voice/"+name+".mp3"
+    def fixed_prompt_name(text):
+        return {"Describe appliance problem, a nearby landmark, and a preferred slot (09:00 / 11:00 / 14:00 / 16:00).":"details","Customer confirmed and supplied all required details.":"confirmed","No answer; log and request manual review, no visit confirmation.":"no-answer","Customer explicitly cancelled; eligible waiting-list customer accepted freed slot.":"cancelled","Conversation closed.":"closed"}.get(text)
     def cleanup():
         for key,entry in list(calls.items()):
             if time.monotonic()-entry["created"]>TTL: calls.pop(key)
@@ -112,7 +121,7 @@ def mount_twilio(app):
             if sid in calls:return reply(calls[sid]["responses"][0])
             if len(calls)>=MAX_CALLS:raise HTTPException(429,"Trial call capacity reached")
             session=Session("V01",secrets.token_urlsafe(8),language="en")
-            first=xml("Hello, this is ShiftRelay, an AI trial for a fictional repair visit. Please do not share personal information. Press 1 to confirm, 2 to cancel, or 3 to reschedule.",url(conf,1))
+            first=xml("Hello, this is ShiftRelay. Press one to confirm, two to cancel, or three to reschedule.",url(conf,1),clip=clip_url(conf,"greeting"),disclosure="This is a fictional repair-visit trial with an AI-synthesized voice. Please do not share personal information.")
             calls[sid]={"created":time.monotonic(),"session":session,"responses":{0:first},"next":1}
             return reply(first)
     @app.post("/twilio/turn")
@@ -133,12 +142,12 @@ def mount_twilio(app):
                     db.seed();graph=make_graph(db,FAQ)
                     result=run_case(graph,("phone-"+session.id,outcome["choice"],outcome["detail"],"V01",""),db,
                                     session_context={"source":"twilio_trial","model_provider":"offline"})
-                    message="Trial outcome: "+result["result"]["reason"]+" No real booking was changed. Goodbye."
+                    message=result["result"]["reason"]
                 finally:db.conn.close()
-                response=xml(message)
+                response=xml("Trial outcome: "+message,clip=clip_url(conf,fixed_prompt_name(message)),closing="No real booking was changed. Goodbye.")
             elif outcome["action"]=="already_closed":response=xml("The call is complete. Goodbye.")
             else:
                 prompt=" ".join(x for x in (outcome.get("answer"),outcome.get("prompt")) if x) or "Please continue."
-                response=xml(prompt,url(conf,step+1),session.stage)
+                response=xml(prompt,url(conf,step+1),session.stage,clip=clip_url(conf,fixed_prompt_name(prompt)))
             entry["responses"][step]=response;entry["next"]=step+1
             return reply(response)

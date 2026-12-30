@@ -18,11 +18,15 @@ def test_trial_signature_scope_and_replay(monkeypatch):
     assert post("/twilio/voice",{**common,"From":"+15005550008"}).status_code==403
     r=post("/twilio/voice",common)
     assert r.status_code==200 and fromstring(r.text).find("Gather") is not None
+    assert fromstring(r.text).find("Gather/Play").text==base+"/assets/voice/greeting.mp3"
+    assert "AI-synthesized" in r.text
     assert post("/twilio/voice",common).text==r.text
     r=post("/twilio/turn?step=1",{**common,"Digits":"1"})
     assert r.status_code==200 and fromstring(r.text).find("Gather").get("input")=="speech"
+    assert fromstring(r.text).find("Gather/Play").text==base+"/assets/voice/details.mp3"
     r=post("/twilio/turn?step=2",{**common,"SpeechResult":"Fridge not cooling, landmark: Clock Tower, 09:00"})
     assert r.status_code==200 and fromstring(r.text).find("Hangup") is not None and "No real booking was changed" in r.text
+    assert fromstring(r.text).find("Play").text==base+"/assets/voice/confirmed.mp3"
     assert post("/twilio/turn?step=2",{**common,"SpeechResult":"Fridge not cooling, landmark: Clock Tower, 09:00"}).text==r.text
 
 def test_one_shot_outbound_is_scoped(monkeypatch):
