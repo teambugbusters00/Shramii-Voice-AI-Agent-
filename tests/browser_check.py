@@ -70,7 +70,7 @@ def main():
         def transcribe(route):
             req=route.request;body=req.post_data_buffer
             assert body and len(body)>10 and req.headers.get("x-audio-consent")=="confirmed"
-            captured.append(len(body));transcript="Yes, I would like to confirm my appointment." if len(captured)==1 else "Fridge not cooling, landmark: Clock Tower, 09:00"
+            captured.append(len(body));transcript="One, I would like to confirm my appointment." if len(captured)==1 else "Fridge not cooling, landmark: Clock Tower, 09:00"
             route.fulfill(status=200,json={"transcript":transcript})
         voice.route("**/v1/transcribe/en",transcribe)
         voice.goto("http://127.0.0.1:8000",wait_until="domcontentloaded");voice.locator("#token").fill(os.environ["AGENT_API_TOKEN"]);voice.locator("#connect").click();voice.wait_for_function("document.querySelector('#kpi-calls').textContent !== '—'")

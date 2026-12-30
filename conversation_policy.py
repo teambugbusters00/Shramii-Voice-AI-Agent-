@@ -19,6 +19,14 @@ def explicit_choice(text: str):
     hits=[]
     for n,pat in (("1",r"\bconfirm\b|पुष्टि"),("2",r"\bcancel\b|रद्द"),("3",r"\breschedule\b|\bchange (?:the |my )?(?:time|slot|appointment)\b|समय बदल")):
         if re.search(pat,t):hits.append(n)
+    spoken_prefix=re.match(r"^(1|one|एक|2|two|दो|3|three|तीन)[\s,.:;—-]+(.+)$",t)
+    if spoken_prefix:
+        choice=exact[spoken_prefix.group(1)];tail=spoken_prefix.group(2).strip()
+        if tail in ("please","thank you","thanks","जी"):return choice
+        # ASR may render a spoken menu digit followed by a repeated explicit intent.
+        # Never accept conflicting or ambiguous instructions.
+        if hits==[choice] and re.match(r"^(?:please |i (?:want|would like|need) to |i.d like to |can you |could you |let.s )?(?:confirm|cancel|reschedule|change)\b",tail):return choice
+        return None
     if len(hits)!=1:return None
     # Only direct requests or volunteered intention, not questions or quotations.
     direct=bool(re.match(r"^(?:yes[ ,]+|okay[ ,]+|ok[ ,]+)?(?:please |i (?:want|would like|need) to |i.d like to |can you |could you |let.s )?(?:confirm|cancel|reschedule|change)\b",t))

@@ -32,6 +32,9 @@ def test_offtopic_redirect_and_faq_return():
 def test_spoken_choice_paraphrases_and_punctuation():
     from conversation_policy import explicit_choice
     assert explicit_choice("One.")=="1"
+    assert explicit_choice("One, I would like to confirm my appointment.")=="1"
+    assert explicit_choice("2, please cancel.")=="2"
+    assert explicit_choice("One, cancel it.") is None
     assert explicit_choice("Yes, I would like to confirm my appointment.")=="1"
     assert explicit_choice("Please reschedule my visit.")=="3"
     assert explicit_choice("Please cancel my visit!")=="2"
