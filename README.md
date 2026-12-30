@@ -6,6 +6,7 @@ A consent-safe, three-agent repair-visit confirmation and dispatch system with *
 
 - **[Open ShiftRelay Voice Agent Studio](https://shramii-shiftrelay-vijay.onrender.com)** — hosted reviewer workspace.
 - **[Final recorded pitch / walkthrough](https://drive.google.com/open?id=13oK9Q0vL_fJKKNSm2mFEs2XGsn3yuWSZ)**.
+- **[Technical pitch deck (PDF)](https://drive.google.com/open?id=1bejwvbe0nDmG2HDj6izvaXuXFz8Noesj)** — architecture, complete assignment flow, evidence, reviewer instructions and limitations.
 - **[Latest verified runtime commit](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/commit/aeb4bdede85bc952b2bab4409878e6ed9cfc99f8)** · **[passing CI run](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52805368196)** · 27/27 local regression tests.
 
 Both hosted services are on free Render instances and may sleep. Before testing, open the [main service health check](https://shramii-shiftrelay-vijay.onrender.com/health) and [voice engine health check](https://shramii-shiftrelay-voice-engine.onrender.com/health), wait until both report healthy, and then open the main application.
