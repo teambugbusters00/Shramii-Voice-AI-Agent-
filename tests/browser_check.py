@@ -22,11 +22,13 @@ def main():
         page.locator("#visit").select_option("V01")
         page.locator("#start-call").click()
         page.wait_for_function("document.querySelector('#call-state').textContent.includes('active')")
+        assert page.locator("#session-caption").text_content()=="Session active"
         page.locator("#details").fill("1");page.locator("#submit").click()
         page.wait_for_function("document.querySelector('#chat').textContent.includes('Describe appliance')")
         page.locator("#details").fill("Fridge not cooling, landmark: Clock Tower, 09:00");page.locator("#submit").click()
         page.wait_for_function("document.querySelector('#decision').dataset.state === 'confirmed'")
         assert page.locator("#decision .outcome-title").text_content()=="Visit confirmed"
+        assert page.locator("#session-caption").text_content()=="Session completed"
         assert page.locator("#decision .outcome-badge").text_content()=="Dispatch ready"
         text=page.locator("#decision").inner_text()
         assert "{" not in text and "estimated_input_tokens" not in text
@@ -51,9 +53,11 @@ def main():
         mobile.locator("#visit").select_option("V03")
         mobile.locator("#start-call").click()
         mobile.wait_for_function("document.querySelector('#call-state').textContent.includes('active')")
+        assert mobile.locator("#session-caption").text_content()=="Session active"
         mobile.locator("#no-answer").click()
         mobile.wait_for_function("document.querySelector('#decision').dataset.state === 'review'")
         assert mobile.locator("#decision .outcome-title").text_content()=="No answer"
+        assert mobile.locator("#session-caption").text_content()=="Session completed"
         assert mobile.locator("#decision .outcome-badge").text_content()=="Manual review required"
         assert "{" not in mobile.locator("#decision").inner_text()
         assert mobile.evaluate("document.documentElement.scrollWidth - innerWidth")<=1
