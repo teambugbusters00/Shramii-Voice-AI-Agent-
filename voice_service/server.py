@@ -3,7 +3,7 @@ The reference is the previously published AI-synthesized approved voice clip, no
 """
 import os
 os.environ.setdefault('MALLOC_ARENA_MAX','1');os.environ.setdefault('OMP_NUM_THREADS','1')
-import hmac,json,io,re,threading,time,wave,ctypes,resource,base64
+import hmac,json,io,re,threading,time,wave,ctypes,resource,base64,hashlib
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
 from functools import lru_cache
@@ -12,7 +12,9 @@ BASE=Path(__file__).resolve().parent;M=BASE/'models';MODEL=M/'sherpa-onnx-zipvoi
 TOKEN=os.environ.get('SHIFTRELAY_VOICE_SERVICE_TOKEN','');guard=threading.Lock();started=time.monotonic();count=0
 REF=BASE.parent/'web/assets/voice/confirmed.mp3'
 if not REF.exists():REF=BASE/'confirmed.mp3'
+CACHE=Path("/tmp/shiftrelay-voice-cache-v1");CACHE.mkdir(exist_ok=True)
 REFERENCE_TEXT='Customer confirmed and supplied all required details.'
+REFERENCE_DIGEST=hashlib.sha256(REF.read_bytes()).hexdigest()
 @lru_cache(maxsize=1)
 def runtime():
  cfg=sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(tokens=str(MODEL/'tokens.txt'),encoder=str(MODEL/'encoder.int8.onnx'),decoder=str(MODEL/'decoder.int8.onnx'),lexicon=str(MODEL/'lexicon.txt')+','+str(M/'lexicon-en-us.txt'),vocoder=str(M/'vocos_24khz.onnx')),debug=False,num_threads=1,provider='cpu'))
@@ -37,10 +39,26 @@ def wave_bytes(samples,sr):
 def synthesize_parts(text):
  tts,ref,rate=runtime();conf=sherpa_onnx.GenerationConfig();conf.reference_audio=ref;conf.reference_sample_rate=rate;conf.reference_text=REFERENCE_TEXT;conf.num_steps=2;conf.extra['min_char_in_sentence']='10'
  for phrase in phrases(text):
-  a=tts.generate(phrase,conf);sr=a.sample_rate
-  if not len(a.samples):raise RuntimeError('Speech synthesis failed')
-  samples=np.asarray(a.samples,dtype='float32');yield samples,sr
-  del a,samples
+  key=hashlib.sha256(('zipvoice-v1:'+REFERENCE_DIGEST+':'+phrase).encode()).hexdigest();path=CACHE/(key+'.npy');samples=None;sr=24000
+  try:
+   if path.exists():
+    cached=np.load(path,allow_pickle=False)
+    if cached.ndim==1 and 0<len(cached)<=sr*8:samples=cached;os.utime(path,None)
+  except (OSError,ValueError):samples=None
+  if samples is None:
+   a=tts.generate(phrase,conf);sr=a.sample_rate
+   if not len(a.samples):raise RuntimeError('Speech synthesis failed')
+   samples=np.asarray(a.samples,dtype='float32');del a
+   # Cache only synthesized segments, never customer audio or a voice embedding.
+   if sr==24000 and len(samples)<=sr*8:
+    try:
+     with open(path.with_suffix('.tmp'),'wb') as f:np.save(f,samples,allow_pickle=False)
+     os.replace(path.with_suffix('.tmp'),path)
+     files=sorted(CACHE.glob('*.npy'),key=lambda p:p.stat().st_mtime,reverse=True)
+     for stale in files[48:]:stale.unlink(missing_ok=True)
+    except OSError:pass
+  yield samples,sr
+  del samples
   try:ctypes.CDLL('libc.so.6').malloc_trim(0)
   except OSError:pass
 def synthesize(text):
@@ -83,4 +101,5 @@ class Handler(BaseHTTPRequestHandler):
   finally:guard.release()
 if __name__=='__main__':
  if not TOKEN:raise SystemExit('Voice service token required')
+ start=time.monotonic();runtime();print('Voice model ready',round(time.monotonic()-start,2),'seconds',flush=True)
  ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','8000'))),Handler).serve_forever()

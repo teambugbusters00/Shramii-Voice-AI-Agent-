@@ -190,10 +190,10 @@ function safeReason(value,fallback){
  return typeof value==="string"&&value.trim()&&!/^[\s]*[\[{]/.test(value)&&!(/^[a-z0-9_]+$/.test(value))?value:fallback;
 }
 function outcomeFor(r){
- const result=r?.graph_result||{},code=result.decision||r?.reason||"closed";
+ const result=r?.graph_result||{},special=["idle_timeout","budget_exhausted","repeated_off_topic","invalid_retry_exhausted"],code=special.includes(r?.reason)?r.reason:(result.decision||r?.reason||"closed");
  const copy=Object.hasOwn(OUTCOME_COPY,code)?OUTCOME_COPY[code]:["review","Session closed","Review outcome","The conversation ended. Check the call history for the recorded outcome."];
  const [state,title,badge,reason]=copy;
- return {state,title,badge,reason,reply:safeReason(result.reason,reason),replacement:typeof result.replacement==="string"?result.replacement:null};
+ return {state,title,badge,reason,reply:safeReason(r?.spoken_reply||result.reason,reason),replacement:typeof result.replacement==="string"?result.replacement:null};
 }
 function showOutcome(r){
  const o=outcomeFor(r),box=$("decision");
@@ -211,21 +211,23 @@ function setCallActive(active){$("session-caption").textContent=active?"Session 
 function confirmVoiceConsent(){if($("voice-consent").checked)return true;if(!window.confirm("Allow automatic transcription and sending of your microphone responses? Hosted mode uses Groq Whisper; browser recognition otherwise. Use only your own consented/mock audio."))return false;$("voice-consent").checked=true;return true}
 async function activateVoice(){if(!confirmVoiceConsent())return false;liveVoice=true;livePhase="connecting";$("speak-enabled").checked=true;try{liveStatus("Allow microphone access…");await prepareLiveMic();return true}catch(e){stopLiveVoice();liveStatus("Microphone access failed: "+e.message);showError(e);return false}}
 $("start-voice").onclick=async()=>{if(ctx.active)return;if(!ctx.connected){toast("Connect your workspace first.",true);return}$("start-voice").disabled=true;if(!await activateVoice()){$("start-voice").disabled=false;return}liveStatus("Connecting voice session…");await $("start-call").onclick();if(!ctx.active)stopLiveVoice()};
-$("voice-turn").onclick=async()=>{if(!ctx.active)return;if(liveRecording?.state==="recording"){liveForceSend=true;liveRecording.stop();return}if(livePhase==="listening"&&recognition){try{recognition.stop()}catch{}return}if(!await activateVoice())return;++speechRun;if(promptAudio){promptAudio.pause();promptAudio=null}if(window.speechSynthesis)window.speechSynthesis.cancel();livePhase="idle";await listenNext()};
+$("voice-turn").onclick=async()=>{if(!ctx.active||turnInFlight)return;if(liveRecording?.state==="recording"){liveForceSend=true;liveRecording.stop();return}if(livePhase==="listening"&&recognition){try{recognition.stop()}catch{}return}if(!await activateVoice())return;++speechRun;if(promptAudio){promptAudio.pause();promptAudio=null}if(window.speechSynthesis)window.speechSynthesis.cancel();livePhase="idle";await listenNext()};
 $("start-call").onclick=async()=>{try{requireConnection();if(!$("visit").value)throw Error("Select an open mock visit.");const r=await api("/v1/conversation/start",{method:"POST",body:JSON.stringify({visit_id:$("visit").value,language:$("lang").value})});ctx.active=r.session_id;ctx.turns=0;$("chat").replaceChildren();chatMessage("agent",r.prompt);$("call-state").textContent="Conversation active";$("conversation-meta").textContent="Live bounded session · "+r.language.toUpperCase();$("turn-counter").textContent="0 / "+r.max_turns+" turns";pendingOutcome();setCallActive(true);speak(r.prompt);$("details").focus()}catch(e){showError(e)}};
+let turnInFlight=false;
 async function sendTurn(text){
+ if(turnInFlight)return;
  if(!ctx.active)throw Error("Start a conversation first.");
- const sid=ctx.active;if(liveRecording){liveSerial++;stopLiveCapture()}$("submit").disabled=true;
+ const sid=ctx.active;turnInFlight=true;if(liveRecording){liveSerial++;stopLiveCapture()}$("submit").disabled=true;$("no-answer").disabled=true;$("end-call").disabled=true;$("voice-turn").disabled=true;
  try{chatMessage("customer",text||"(no answer)");const r=await api("/v1/conversation/"+encodeURIComponent(sid)+"/turn",{method:"POST",body:JSON.stringify({text:text||null})});ctx.turns++;
  if(r.action==="stop"||r.action==="already_closed"){const outcome=showOutcome(r);chatMessage("agent",outcome.reason);speak(outcome.reply,sid);$("call-state").textContent="Session closed";$("conversation-meta").textContent="Outcome · "+outcome.title;ctx.active=null;setCallActive(false)}
  else{const reply=[r.answer,r.prompt].filter(Boolean).join(" ");chatMessage("agent",reply||"Continue");speak(reply,sid);$("conversation-meta").textContent="Active · "+formatValue(r.action)}
  $("turn-counter").textContent=ctx.turns+" turns";$("details").value="";await refreshAll().catch(()=>{});
- }catch(e){chatMessage("agent","Unable to process that request. "+e.message);showError(e)}finally{$("submit").disabled=!ctx.active}
+ }catch(e){chatMessage("agent","Unable to process that request. "+e.message);showError(e);if(liveVoice){livePhase="idle";liveStatus("That request failed. Tap Talk to agent to retry.")}}finally{turnInFlight=false;$("submit").disabled=!ctx.active;$("no-answer").disabled=!ctx.active;$("end-call").disabled=!ctx.active;$("voice-turn").disabled=!ctx.active||["connecting","transcribing"].includes(livePhase)}
 }
 $("submit").onclick=()=>sendTurn($("details").value.trim()).catch(showError);$("details").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&ctx.active){e.preventDefault();sendTurn($("details").value.trim()).catch(showError)}});
 document.querySelectorAll("[data-fill]").forEach(b=>b.onclick=()=>{if(!ctx.active){toast("Start a conversation first",true);return}$("details").value=b.dataset.fill;$("details").focus()});
 $("no-answer").onclick=()=>sendTurn(null).catch(showError);
-$("end-call").onclick=async()=>{if(!ctx.active)return;stopLiveVoice();try{const r=await api("/v1/conversation/"+encodeURIComponent(ctx.active)+"/end",{method:"POST"});const outcome=showOutcome(r);chatMessage("agent",outcome.reason);speak(outcome.reply);$("call-state").textContent="Session closed";$("conversation-meta").textContent="Outcome · "+outcome.title;ctx.active=null;setCallActive(false);await refreshAll()}catch(e){showError(e)}};
+$("end-call").onclick=async()=>{if(!ctx.active||turnInFlight)return;stopLiveVoice();try{const r=await api("/v1/conversation/"+encodeURIComponent(ctx.active)+"/end",{method:"POST"});const outcome=showOutcome(r);chatMessage("agent",outcome.reason);speak(outcome.reply);$("call-state").textContent="Session closed";$("conversation-meta").textContent="Outcome · "+outcome.title;ctx.active=null;setCallActive(false);await refreshAll()}catch(e){showError(e)}};
 async function transcribeAudio(file){
  if(!ctx.active)return;const sid=ctx.active;
  const consent=window.confirm("Transcribe this mock or consented voice clip? Hosted mode sends this short audio to Groq Whisper for speech recognition. It is not saved in ShiftRelay.");

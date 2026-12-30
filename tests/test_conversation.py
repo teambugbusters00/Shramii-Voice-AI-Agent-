@@ -41,3 +41,31 @@ def test_spoken_choice_paraphrases_and_punctuation():
     assert explicit_choice("I do not want to cancel.") is None
     assert explicit_choice("Confirm or cancel") is None
     assert explicit_choice("How do I cancel?") is None
+
+
+def test_agent_clarifies_missing_detail_once_and_safely_combines():
+    db=Store();db.seed();c=TestClient(create_app(db,"clarify-test"));h={"Authorization":"Bearer clarify-test"}
+    c.patch('/v1/agent',headers=h,json={"model_provider":"offline"})
+    sid=c.post('/v1/conversation/start',json={"visit_id":"V01"},headers=h).json()['session_id'];url=f'/v1/conversation/{sid}/turn'
+    assert c.post(url,json={"text":"Confirm."},headers=h).json()['action']=='ask_details'
+    missing=c.post(url,json={"text":"Fridge not cooling, near Clock Tower"},headers=h).json()
+    assert missing['action']=='clarify_details' and missing['missing_fields']==['preferred_slot']
+    result=c.post(url,json={"text":"nine"},headers=h).json();assert result['graph_result']['decision']=='confirmed'
+    s=Session('V02','ambiguity');s.turn('1');assert s.turn('Maybe sometime after lunch')['action']=='stop'
+    s=Session('V03','limit');s.turn('1');assert s.turn('Fridge not cooling')['action']=='clarify_details';assert s.turn('No idea')['action']=='stop'
+
+def test_conflicting_slots_are_not_silently_invented():
+    from agent import fallback
+    d=fallback('Fridge not cooling, near Clock Tower, 09:00 or 11:00')
+    assert d.ambiguous and d.preferred_slot is None
+    d=fallback('near Clock Tower; fridge not cooling; nine in the morning')
+    assert d.problem=='fridge not cooling' and d.preferred_slot=='09:00'
+
+def test_stale_conversation_does_not_block_next_session(monkeypatch):
+    import serve
+    db=Store();db.seed();c=TestClient(create_app(db,'stale-test'));h={'Authorization':'Bearer stale-test'}
+    first=c.post('/v1/conversation/start',headers=h,json={'visit_id':'V01'}).json()['session_id'];base=serve.monotonic()
+    monkeypatch.setattr(serve,'monotonic',lambda:base+360)
+    r=c.post('/v1/conversation/start',headers=h,json={'visit_id':'V01'})
+    assert r.status_code==200 and r.json()['session_id']!=first
+    history=c.get('/v1/conversation/'+first,headers=h).json();assert history['status']=='completed' and history['terminal_reason']=='idle_timeout'

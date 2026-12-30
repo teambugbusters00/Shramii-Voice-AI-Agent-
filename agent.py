@@ -1,5 +1,5 @@
 """Text-simulated repair dispatch; all data is fictional."""
-import json, os, re, sqlite3, threading
+import json, os, re, sqlite3, threading,time
 from contextlib import contextmanager
 from datetime import date, timedelta, datetime, timezone
 from pathlib import Path
@@ -56,24 +56,32 @@ retriever = RunnableLambda(retrieve)
 def fallback(text):
     t=text.lower()
     problem=None; landmark=None; slot=None
+    clauses=re.split(r"[,;.!]",text)
     for pattern,name in [(r"burning smell|जलने की बदबू|धुआं|smoke","Burning smell / smoke"),(r"fridge|refrigerator|फ्रिज","Refrigerator problem"),(r"washing machine|washer|वॉशिंग मशीन","Washing machine problem"),(r"(?<![a-z])ac(?![a-z])|एसी","AC problem"),(r"microwave|माइक्रोवेव","Microwave problem")]:
-        if re.search(pattern,t):problem=re.split(r"[,;.!]",text)[0].strip()[:240];break
-    m=re.search(r"(?:landmark\s*[:=-]?|near|पास|के सामने)\s*([^,;.!]+)",text,re.I)
-    if m: landmark=m.group(1).strip()
-    for s,patterns in {"09:00":[r"\b09:00\b",r"\b9\s*am\b",r"सुबह 9",r"सुबह नौ",r"\bnine am\b"],"11:00":[r"\b11:00\b",r"\b11\s*am\b",r"सुबह 11",r"सुबह ग्यारह",r"\beleven am\b"],"14:00":[r"\b14:00\b",r"\b2\s*pm\b",r"दोपहर 2",r"दोपहर दो",r"\btwo pm\b"],"16:00":[r"\b16:00\b",r"\b4\s*pm\b",r"शाम 4",r"शाम चार",r"\bfour pm\b"]}.items():
-        if any(re.search(x,t) for x in patterns):slot=s;break
+        if re.search(pattern,t):problem=next((c.strip()[:240] for c in clauses if re.search(pattern,c,re.I)),None);break
+    marks=[m.strip() for m in re.findall(r"(?:landmark\s*[:=-]?|\bnear(?:by)?\b|पास|के सामने)\s*([^,;.!]+)",text,re.I)]
+    # Avoid including a trailing expressed time in the address text.
+    marks=[re.split(r"\s+(?:at|around|for)\s+(?:\d|nine|eleven|two|four)",m,maxsplit=1,flags=re.I)[0].strip() for m in marks]
+    if marks:landmark=marks[0]
+    found_slots=[]
+    for s,patterns in {"09:00":[r"\b09:00\b",r"\b9\s*am\b",r"सुबह 9",r"सुबह नौ",r"\bnine am\b",r"\b(?:9|nine) in the morning\b"],"11:00":[r"\b11:00\b",r"\b11\s*am\b",r"सुबह 11",r"सुबह ग्यारह",r"\beleven am\b",r"\b(?:11|eleven) in the morning\b"],"14:00":[r"\b14:00\b",r"\b2\s*pm\b",r"दोपहर 2",r"दोपहर दो",r"\btwo pm\b",r"\b(?:2|two) in the afternoon\b"],"16:00":[r"\b16:00\b",r"\b4\s*pm\b",r"शाम 4",r"शाम चार",r"\bfour pm\b",r"\b(?:4|four) in the (?:afternoon|evening)\b"]}.items():
+        if any(re.search(x,t) for x in patterns):found_slots.append(s)
+    if len(found_slots)==1:slot=found_slots[0]
     urgent=bool(re.search(r"burning smell|smoke|spark|fire|जलने|धुआं|चिंगारी",t))
     unavailable=bool(re.search(r"will not be home|won.t be home|not home|घर पर नहीं|घर नहीं",t))
     opt=bool(re.search(r"do not call|don.t call|stop calling|फोन मत|कॉल मत",t))
-    ambiguous=bool(re.search(r"maybe|sometime|after lunch|शायद|कभी भी|पता नहीं",t))
+    ambiguous=bool(re.search(r"maybe|sometime|after lunch|शायद|कभी भी|पता नहीं",t)) or len(found_slots)>1 or len({m.casefold() for m in marks})>1
     question=text if ("?" in text or "how much" in t or "कितना खर्च" in t or "price" in t) else None
     return Details(problem=problem,landmark=landmark,preferred_slot=slot,urgent=urgent,unavailable=unavailable,opt_out=opt,ambiguous=ambiguous,question=question,language="hi" if re.search(r"[\u0900-\u097f]",text) else "en")
 _public_model_lock=threading.Lock()
 _public_model_calls=0
+_public_model_window=time.monotonic()
 def model_budget_available():
-    global _public_model_calls
+    global _public_model_calls,_public_model_window
     if os.getenv("SHIFTRELAY_PUBLIC_SANDBOX")!="1":return True
     with _public_model_lock:
+        if time.monotonic()-_public_model_window>900:
+            _public_model_window=time.monotonic();_public_model_calls=0
         if _public_model_calls>=40:return False
         _public_model_calls+=1
         return True
@@ -121,7 +129,7 @@ def extract(text,provider="auto"):
         d.preferred_slot=baseline.preferred_slot
         if not baseline.landmark:d.landmark=None
         elif not d.landmark or d.landmark.lower() not in text.lower():d.landmark=baseline.landmark
-        if d.problem and d.problem.lower() not in text.lower():d.problem=baseline.problem
+        if not d.problem or d.problem.lower() not in text.lower():d.problem=baseline.problem
         if baseline.question:d.question=baseline.question
         return d,mode
     except Exception:

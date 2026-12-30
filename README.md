@@ -7,14 +7,14 @@ A consent-safe, three-agent repair-visit confirmation and dispatch system with *
 - **[Open ShiftRelay Voice Agent Studio](https://shramii-shiftrelay-vijay.onrender.com)** — hosted reviewer workspace.
 - **[Final recorded pitch / walkthrough](https://drive.google.com/open?id=13oK9Q0vL_fJKKNSm2mFEs2XGsn3yuWSZ)**.
 - **[Technical pitch deck (PDF)](https://drive.google.com/open?id=1bejwvbe0nDmG2HDj6izvaXuXFz8Noesj)** — architecture, complete assignment flow, evidence, reviewer instructions and limitations.
-- **[Latest verified runtime commit](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/commit/aeb4bdede85bc952b2bab4409878e6ed9cfc99f8)** · **[passing CI run](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52805368196)** · 27/27 local regression tests.
+- **[Latest verified runtime commit](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/commit/f12f93ad125102901173778412cfaa4dab6b1ee2)** · **[passing CI run](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52810082162)** · 31/31 local regression tests (latest conversational policy update).
 
 Both hosted services are on free Render instances and may sleep. Before testing, open the [main service health check](https://shramii-shiftrelay-vijay.onrender.com/health) and [voice engine health check](https://shramii-shiftrelay-voice-engine.onrender.com/health), wait until both report healthy, and then open the main application.
 
 1. Enter **Voice Playground**, select a fictional open visit and English.
-2. Confirm the microphone/transcription consent checkbox. Choose **Start voice conversation** and allow microphone access in the browser.
+2. Confirm the microphone/transcription consent checkbox. Choose **Start voice conversation** and allow microphone access in the browser. Speak when **Listening** appears; use **Finish speaking** to send immediately, or **Talk to agent** to resume after a pause.
 3. Speak a choice (confirm, cancel, reschedule), then provide an appliance issue, nearby landmark and available preferred slot, for example: “Fridge not cooling, near Clock Tower, nine AM.”
-4. Observe the transcript, voice response, terminal outcome, human-review queue or dispatch schedule. Try an ambiguous or off-topic request to see bounded recovery. Use typed input if microphone permission is unavailable.
+4. Observe the transcript, voice response, terminal outcome, human-review queue or dispatch schedule. When ordinary details are incomplete, the agent asks one targeted follow-up before safely escalating; ambiguous, urgent or conflicting details still route to human review. Try an off-topic request to see bounded recovery. Use typed input if microphone permission is unavailable.
 5. The developer panel exposes authenticated integration examples and a signed mock webhook. No third-party key is needed for the isolated public evaluator session.
 
 **Important:** the browser microphone path and hosted voice engine are working, but this is not a zero-latency or production calling claim. The optional Twilio trial rejected the outbound call with error 21219; do not treat it as verified phone delivery. Reviewers can use the browser without placing a phone call.
@@ -25,6 +25,8 @@ Both hosted services are on free Render instances and may sleep. Before testing,
 flowchart TD
     MIC["Consented browser microphone"] --> ASR["Groq Whisper speech recognition"]
     ASR --> POLICY["Bounded LangGraph conversation policy"]
+    POLICY -->|"Missing explicit details"| CLARIFY["One bounded clarification"]
+    CLARIFY --> MIC
     POLICY --> MODEL["Groq or Gemini structured extraction"]
     MODEL --> VALIDATE["Schema validation and deterministic safety gate"]
     MODEL -->|"Provider unavailable or invalid output"| FALLBACK["Deterministic fallback"]

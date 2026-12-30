@@ -47,6 +47,8 @@ class Session:
     input_estimate:int=0
     model_calls:int=0
     transcript:list=field(default_factory=list)
+    pending_detail:str=""
+    clarification_used:bool=False
     terminal_reason:Optional[str]=None
     language:str="en"
     faq_enabled:bool=True
@@ -77,7 +79,7 @@ class Session:
         hits.sort(key=lambda x:x[0],reverse=True)
         if self.faq_enabled and hits and hits[0][0]>0:
             f=hits[0][1];return {"action":"faq_return_to_task","answer":f["answer"],"faq_id":f["id"],"prompt":return_prompt}
-        question=("?" in text or bool(re.search(r"(what|who|why|how|tell me)|क्या|क्यों|बताओ",t)))
+        question=("?" in text or bool(re.search(r"\b(what|who|why|how|tell me)\b|क्या|क्यों|बताओ",t)))
         relevant=bool(re.search(r"repair|cost|price|how much|visit|appointment|technician|appliance|fridge|washing machine|time slot|मरम्मत|खर्च|कीमत|बुकिंग|विजिट|मशीन|फ्रिज|कितना",t))
         explicit_off_topic=bool(re.search(r"weather|cricket|joke|politics|capital of|football|programming|मौसम|चुटकुला|क्रिकेट",t))
         if explicit_off_topic or (question and not relevant and not (self.stage == "choice" and explicit_choice(text))):
@@ -94,7 +96,31 @@ class Session:
             if self.bad_turns>self.INVALID_RETRIES:return self._end("invalid_retry_exhausted",text[:100],"")
             return {"action":"retry","prompt":return_prompt}
         if self.stage=="details":
-            # Exactly one full detail extraction opportunity; the agent's existing rules route missing/ambiguous to human.
+            # One bounded clarification using deterministic evidence; one final model extraction only.
+            from agent import fallback
+            prior=self.pending_detail
+            if prior:
+                previous=fallback(prior);fresh=fallback(text)
+                missing=[name for name,val in (("problem",previous.problem),("landmark",previous.landmark),("preferred_slot",previous.preferred_slot)) if not val]
+                if missing==["preferred_slot"] and not fresh.preferred_slot:
+                    # Only interpret an unambiguous offered slot when the agent just asked for the time.
+                    numeric={"9":"09:00","nine":"09:00","11":"11:00","eleven":"11:00","2":"14:00","two":"14:00","4":"16:00","four":"16:00"}
+                    bare=re.sub(r"[.,!?]+$","",text.lower().strip()).strip()
+                    if bare in numeric:text=numeric[bare]
+                elif missing==["landmark"] and not fresh.landmark and not(fresh.problem or fresh.preferred_slot or fresh.urgent or fresh.unavailable or fresh.opt_out or fresh.ambiguous or fresh.question):
+                    bare=text.strip(" .!?,;")
+                    if 3<=len(bare)<=80 and not re.search(r"\b(yes|no|okay|ok|sure|thanks|unknown|here|there|sorry|dont|don't|none)\b|नहीं|हाँ|पता नहीं",bare,re.I):text="landmark: "+bare
+            combined=(prior+"; "+text if prior else text)[:500];details=fallback(combined)
+            missing=[name for name,val in (("problem",details.problem),("landmark",details.landmark),("preferred_slot",details.preferred_slot)) if not val]
+            unsafe=details.urgent or details.unavailable or details.opt_out or details.ambiguous or bool(details.question)
+            if missing and not unsafe and not self.clarification_used and self.turns < self.MAX_TURNS:
+                self.pending_detail=combined;self.clarification_used=True
+                labels={"problem":"the appliance problem","landmark":"a nearby landmark","preferred_slot":"your preferred time"}
+                labels_hi={"problem":"उपकरण की समस्या","landmark":"पास का लैंडमार्क","preferred_slot":"पसंदीदा समय"}
+                words=(labels_hi if self.language=="hi" else labels)
+                needed=(" और " if self.language=="hi" else " and ").join(words[k] for k in missing)
+                prompt=("कृपया बताएं: "+needed+"।" if self.language=="hi" else "Thanks. Please tell me "+needed+".")
+                return {"action":"clarify_details","prompt":prompt,"missing_fields":missing}
             self.model_calls+=1
-            return self._end("detail_received",self.choice,text[:500])
+            return self._end("detail_received",self.choice,combined)
         return self._end("unknown_state","1","")

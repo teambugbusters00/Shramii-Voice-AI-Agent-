@@ -1,5 +1,6 @@
 """ShiftRelay workspace API. All hosted review data is fictional; no outbound real calls."""
 import os,hmac,threading,tempfile,subprocess,json,secrets,copy,re,unicodedata
+from time import monotonic
 import requests
 from pathlib import Path
 from typing import Optional,Literal
@@ -19,6 +20,7 @@ ROOT=Path(__file__).parent
 MAX_EVENTS=100
 _asr_budget_lock=threading.Lock()
 _asr_requests=0
+_asr_window=monotonic()
 
 def asr_available():return bool(os.getenv("GROQ_API_KEY"))
 def clone_available():
@@ -31,9 +33,11 @@ def safe_voice_text(text):
 
 
 def hosted_transcribe(data,language,media):
-    global _asr_requests
+    global _asr_requests,_asr_window
     with _asr_budget_lock:
-        if _asr_requests>=20:raise HTTPException(429,"Public transcription budget exhausted; type your response instead")
+        if monotonic()-_asr_window>900:
+            _asr_window=monotonic();_asr_requests=0
+        if _asr_requests>=20:raise HTTPException(429,"Public transcription budget temporarily reached; use text for now")
         _asr_requests+=1
     suffix={"audio/webm":"webm","audio/ogg":"ogg","audio/wav":"wav","audio/x-wav":"wav","audio/mp4":"m4a","audio/mpeg":"mp3","audio/flac":"flac"}[media]
     try:
@@ -107,8 +111,10 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
             session_context={"source":"conversation","model_provider":m["model_provider"],"session_id":sid,"language":s.language,"turns":s.turns,"estimated_input_tokens":s.input_estimate,"terminal_reason":out["reason"]},
             conversation_history=m["history"])
         m["result"]=state["result"];m["ended_at"]=utcnow()
-        m["history"].append({"role":"agent","text":state["result"]["reason"],"at":utcnow()})
-        return {**out,"graph_result":state["result"],"turns":s.turns,"estimated_input_tokens":s.input_estimate,"retry_history":s.transcript}
+        terminal_voice={"idle_timeout":"The session timed out. A team member can follow up.","budget_exhausted":"The session limit was reached. I will leave this for manual review.","repeated_off_topic":"I can only assist with repair visits. This session is closed.","invalid_retry_exhausted":"I could not verify your choice. I will leave this for manual review."}
+        spoken=terminal_voice.get(out["reason"],state["result"]["reason"])
+        m["history"].append({"role":"agent","text":spoken,"at":utcnow()})
+        return {**out,"spoken_reply":spoken,"graph_result":state["result"],"turns":s.turns,"estimated_input_tokens":s.input_estimate,"retry_history":s.transcript}
 
     @app.get("/",include_in_schema=False)
     def dashboard():return FileResponse(ROOT/"web/index.html",headers={"Cache-Control":"no-store"})
@@ -151,7 +157,10 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
             visit=db.q("SELECT v.status,c.do_not_call FROM visits v JOIN customers c ON c.id=v.customer_id WHERE v.id=?",(body.visit_id,))
             if not visit:raise HTTPException(404,"Unknown visit")
             if visit[0][1] or visit[0][0] in ("cancelled","postponed"):raise HTTPException(409,"This visit is closed or opted out; no conversation may be initiated.")
-            if any(s.visit_id==body.visit_id and s.stage!="done" for s in conversations.values()):raise HTTPException(409,"An active conversation already exists for this visit.")
+            for old_sid,old in list(conversations.items()):
+                if old.visit_id==body.visit_id and old.stage!="done":
+                    if monotonic()-old.last>old.IDLE_SECONDS:finalize(old_sid,old._end("idle_timeout",None,""))
+                    else:raise HTTPException(409,"An active conversation already exists for this visit. End it first.")
             if len(conversations)>=30:raise HTTPException(429,"Conversation limit reached.")
             sid=secrets.token_urlsafe(12);language=body.language or config.language;s=Session(body.visit_id,sid,language=language,faq_enabled=config.faq_enabled,faq_items=copy.deepcopy(knowledge_items))
             s.MAX_TURNS=config.max_turns;s.MAX_INPUT_ESTIMATE=config.input_token_estimate;s.IDLE_SECONDS=config.idle_seconds;s.INVALID_RETRIES=config.invalid_retries;s.OFF_TOPIC_REDIRECTS=config.off_topic_redirects
@@ -233,11 +242,16 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
             if not meta["clone_allowed"]:raise HTTPException(403,"AI voice only supports the original English agent configuration")
             history=meta["history"]
             if not history or history[-1]["role"]!="agent":raise HTTPException(409,"No agent reply available")
+            session=conversations[sid]
+            if session.stage!="done" and monotonic()-session.last>session.IDLE_SECONDS:raise HTTPException(409,"Voice session expired")
             index=len(history)-1;text=safe_voice_text(history[-1]["text"])
             if not text:raise HTTPException(422,"This reply is unsupported by the clone service")
             if index in meta["voice_generated"]:raise HTTPException(409,"This reply was already requested")
             if dynamic_voice_count>=5:raise HTTPException(429,"Workspace voice synthesis budget reached")
             dynamic_voice_count+=1;meta["voice_generated"].add(index)
+        def refresh_idle_after_voice():
+            with lock:
+                if session.stage!="done" and len(meta["history"])-1==index:session.last=monotonic()
         try:
             base=os.environ["SHIFTRELAY_VOICE_SERVICE_URL"];headers={"Authorization":"Bearer "+os.environ["SHIFTRELAY_VOICE_SERVICE_TOKEN"]}
             if stream:
@@ -246,13 +260,16 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
                     def lines():
                         try:
                             for line in r.iter_lines(chunk_size=256):
-                                if line and len(line)<=250000:yield line+b"\n"
+                                if line and len(line)<=250000:
+                                    if b'"type":"done"' in line or b'"type": "done"' in line:refresh_idle_after_voice()
+                                    yield line+b"\n"
                         except requests.RequestException:yield b'{"type":"error"}\n'
                         finally:r.close()
                     return StreamingResponse(lines(),media_type="application/x-ndjson",headers={"Cache-Control":"no-store","X-Voice-Source":"ai-cloned-live-stream","X-Accel-Buffering":"no"})
                 r.close()
             r=requests.post(base+"/synthesize",headers=headers,json={"text":text},timeout=110)
             if not r.ok or not r.headers.get("Content-Type","").startswith("audio/wav") or not r.content.startswith(b"RIFF") or len(r.content)>1200000:raise HTTPException(502,"Dynamic voice temporarily unavailable")
+            refresh_idle_after_voice()
             return Response(r.content,media_type="audio/wav",headers={"Cache-Control":"no-store","X-Voice-Source":"ai-cloned-live"})
         except requests.RequestException:raise HTTPException(502,"Dynamic voice server timed out")
     @app.post("/v1/transcribe/{language}",dependencies=protected)
@@ -271,7 +288,7 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
         if not data:raise HTTPException(400,"Empty audio")
         if cloud:
             with lock:
-                if asr_count>=4:raise HTTPException(429,"Workspace transcription limit reached")
+                if asr_count>=8:raise HTTPException(429,"Workspace transcription limit reached; start a fresh workspace or use text")
                 asr_count+=1
             return await run_in_threadpool(hosted_transcribe,bytes(data),language,media)
         def work():
