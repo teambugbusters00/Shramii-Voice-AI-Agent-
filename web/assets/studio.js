@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
-const titles={overview:"Overview",studio:"Agent Studio",playground:"Voice Playground",calls:"Calls & sessions",knowledge:"Knowledge base",schedule:"Dispatch schedule",coverage:"Workforce coverage",integrations:"API & webhooks"};
+const titles={overview:"Overview",studio:"Agent Studio",playground:"Voice Playground",cloning:"Voice Cloning",calls:"Calls & sessions",knowledge:"Knowledge base",schedule:"Dispatch schedule",coverage:"Workforce coverage",integrations:"API & webhooks"};
 let ctx={publicMode:false,base:"",key:"",connected:false,health:{},agent:null,integrations:null,visits:[],active:null,turns:0,configDirty:false,view:"overview",snippet:"curl",reveal:false,revealHook:false};
 let toastTimer,recognition;
 function toast(message,bad=false){const n=$("toast");n.textContent=message;n.className="toast show"+(bad?" error":"");clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.className="toast",4000)}
