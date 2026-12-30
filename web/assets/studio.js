@@ -153,15 +153,55 @@ async function speak(text,sid=ctx.active){
 }
 
 $("speak-enabled").addEventListener("change",()=>{if(!$("speak-enabled").checked){if(liveVoice)stopLiveVoice();speak("")}});
+const OUTCOME_COPY=Object.freeze({
+ confirmed:["confirmed","Visit confirmed","Dispatch ready","The repair visit is confirmed. The required details were supplied."],
+ confirmed_rescheduled:["confirmed","Visit rescheduled","Dispatch ready","The requested slot was available and the visit has been rebooked."],
+ cancelled:["cancelled","Visit cancelled","Cancelled","The customer cancelled the visit. The original booking was released."],
+ human_no_answer:["review","No answer","Manual review required","The customer did not answer. The visit remains unconfirmed and requires manual review."],
+ human_invalid_key:["review","Invalid selection","Manual review required","The selection could not be understood after the allowed retries. The visit remains unconfirmed."],
+ human_opt_out:["review","Opt-out recorded","Manual review required","Future calls are suppressed. The booking requires manual review."],
+ human_closed_visit:["review","Visit already closed","Manual review required","The existing visit is closed; a new booking requires human review."],
+ human_urgent:["review","Urgent safety concern","Urgent review","Possible electrical hazard. Stop using the appliance; disconnect only if safe. Urgent human review is required."],
+ human_unavailable:["review","Customer unavailable","Manual review required","The original slot was released. A new visit must be arranged manually."],
+ human_unknown_question:["review","Answer unavailable","Manual review required","The requested answer could not be verified. No quote or schedule was invented."],
+ human_unclear:["review","Details need clarification","Manual review required","Required details are missing or ambiguous. No dispatch has been confirmed."],
+ human_slot_full:["review","Preferred slot unavailable","Manual review required","The requested slot is full. The booking is held for alternative scheduling."],
+ no_answer:["review","No answer","Manual review required","No visit confirmation was recorded."],
+ idle_timeout:["review","Session timed out","Manual review required","The customer did not respond before the session ended."],
+ budget_exhausted:["review","Session limit reached","Manual review required","The conversation reached its safe processing limit."],
+ repeated_off_topic:["review","Conversation ended","Manual review required","The conversation could not return to the repair-visit task."],
+ invalid_retry_exhausted:["review","Invalid selection","Manual review required","The retry limit was reached."],
+ explicit_cancel:["review","Cancellation requested","Review outcome","The call recorded a cancellation request. Check the recorded visit outcome."]
+});
+function safeReason(value,fallback){
+ return typeof value==="string"&&value.trim()&&!/^[\s]*[\[{]/.test(value)&&!(/^[a-z0-9_]+$/.test(value))?value:fallback;
+}
+function outcomeFor(r){
+ const result=r?.graph_result||{},code=result.decision||r?.reason||"closed";
+ const copy=Object.hasOwn(OUTCOME_COPY,code)?OUTCOME_COPY[code]:["review","Session closed","Review outcome","The conversation ended. Check the call history for the recorded outcome."];
+ const [state,title,badge,reason]=copy;
+ return {state,title,badge,reason,reply:safeReason(result.reason,reason),replacement:typeof result.replacement==="string"?result.replacement:null};
+}
+function showOutcome(r){
+ const o=outcomeFor(r),box=$("decision");
+ box.className="decision outcome outcome-"+o.state;box.dataset.state=o.state;
+ const heading=el("div",undefined,"outcome-heading"),label=el("span","VISIT OUTCOME","outcome-label"),title=el("strong",o.title,"outcome-title"),left=el("div");
+ left.append(label,title);heading.append(left,el("span",o.badge,"outcome-badge"));
+ box.replaceChildren(heading,el("p",o.reason,"outcome-reason"));
+ if(o.replacement){const row=el("div",undefined,"outcome-replacement");row.append(el("span","Waitlist replacement"),el("b",o.replacement));box.append(row)}
+ box.append(el("small","Audit details are available in Calls & sessions.","outcome-audit"));
+ return o;
+}
+function pendingOutcome(){const box=$("decision");box.className="decision";delete box.dataset.state;box.textContent="Awaiting customer response."}
 function chatMessage(role,text){const box=$("chat");box.querySelector(".chat-empty")?.remove();const item=el("div",undefined,"message "+role);item.append(el("small",role==="agent"?"ShiftRelay agent":"Customer"),el("div",text,"body"));box.append(item);box.scrollTop=box.scrollHeight}
 function setCallActive(active){$("start-voice").disabled=active;$("start-call").disabled=active;if(!active&&liveVoice)stopLiveVoice();$("end-call").disabled=!active;$("submit").disabled=!active;$("details").disabled=!active;$("no-answer").disabled=!active;$("visit").disabled=active;$("lang").disabled=active;configureSpeechControls()}
 $("start-voice").onclick=async()=>{if(!$("voice-consent").checked){toast("Confirm automatic transcription consent first.",true);return}liveVoice=true;$("speak-enabled").checked=true;liveStatus("Connecting voice session…");await $("start-call").onclick();if(!ctx.active)stopLiveVoice()};
-$("start-call").onclick=async()=>{try{requireConnection();if(!$("visit").value)throw Error("Select an open mock visit.");const r=await api("/v1/conversation/start",{method:"POST",body:JSON.stringify({visit_id:$("visit").value,language:$("lang").value})});ctx.active=r.session_id;ctx.turns=0;$("chat").replaceChildren();chatMessage("agent",r.prompt);$("call-state").textContent="Conversation active";$("session-caption").textContent=r.session_id;$("conversation-meta").textContent="Live bounded session · "+r.language.toUpperCase();$("turn-counter").textContent="0 / "+r.max_turns+" turns";$("decision").textContent="Awaiting customer response.";$("decision").className="decision";setCallActive(true);speak(r.prompt);$("details").focus()}catch(e){showError(e)}};
+$("start-call").onclick=async()=>{try{requireConnection();if(!$("visit").value)throw Error("Select an open mock visit.");const r=await api("/v1/conversation/start",{method:"POST",body:JSON.stringify({visit_id:$("visit").value,language:$("lang").value})});ctx.active=r.session_id;ctx.turns=0;$("chat").replaceChildren();chatMessage("agent",r.prompt);$("call-state").textContent="Conversation active";$("session-caption").textContent=r.session_id;$("conversation-meta").textContent="Live bounded session · "+r.language.toUpperCase();$("turn-counter").textContent="0 / "+r.max_turns+" turns";pendingOutcome();setCallActive(true);speak(r.prompt);$("details").focus()}catch(e){showError(e)}};
 async function sendTurn(text){
  if(!ctx.active)throw Error("Start a conversation first.");
  const sid=ctx.active;if(liveRecording){liveSerial++;stopLiveCapture()}$("submit").disabled=true;
  try{chatMessage("customer",text||"(no answer)");const r=await api("/v1/conversation/"+encodeURIComponent(sid)+"/turn",{method:"POST",body:JSON.stringify({text:text||null})});ctx.turns++;
- if(r.action==="stop"||r.action==="already_closed"){let result=r.graph_result||{};const reply=result.reason||r.reason||"Conversation closed.";chatMessage("agent",reply);speak(reply,sid);$("decision").textContent=pretty({decision:result.decision||r.reason,reason:reply,replacement:result.replacement||null,estimated_input_tokens:r.estimated_input_tokens??null});$("decision").className="decision success";$("call-state").textContent="Session closed";$("conversation-meta").textContent="Terminal outcome · "+formatValue(result.decision||r.reason);ctx.active=null;setCallActive(false)}
+ if(r.action==="stop"||r.action==="already_closed"){const outcome=showOutcome(r);chatMessage("agent",outcome.reason);speak(outcome.reply,sid);$("call-state").textContent="Session closed";$("conversation-meta").textContent="Outcome · "+outcome.title;ctx.active=null;setCallActive(false)}
  else{const reply=[r.answer,r.prompt].filter(Boolean).join(" ");chatMessage("agent",reply||"Continue");speak(reply,sid);$("conversation-meta").textContent="Active · "+formatValue(r.action)}
  $("turn-counter").textContent=ctx.turns+" turns";$("details").value="";await refreshAll().catch(()=>{});
  }catch(e){chatMessage("agent","Unable to process that request. "+e.message);showError(e)}finally{$("submit").disabled=!ctx.active}
@@ -169,7 +209,7 @@ async function sendTurn(text){
 $("submit").onclick=()=>sendTurn($("details").value.trim()).catch(showError);$("details").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&ctx.active){e.preventDefault();sendTurn($("details").value.trim()).catch(showError)}});
 document.querySelectorAll("[data-fill]").forEach(b=>b.onclick=()=>{if(!ctx.active){toast("Start a conversation first",true);return}$("details").value=b.dataset.fill;$("details").focus()});
 $("no-answer").onclick=()=>sendTurn(null).catch(showError);
-$("end-call").onclick=async()=>{if(!ctx.active)return;stopLiveVoice();try{const r=await api("/v1/conversation/"+encodeURIComponent(ctx.active)+"/end",{method:"POST"});const reply=r.graph_result?.reason||"Call closed.";chatMessage("agent",reply);speak(reply);$("decision").textContent=pretty(r.graph_result||r);$("call-state").textContent="Session closed";ctx.active=null;setCallActive(false);await refreshAll()}catch(e){showError(e)}};
+$("end-call").onclick=async()=>{if(!ctx.active)return;stopLiveVoice();try{const r=await api("/v1/conversation/"+encodeURIComponent(ctx.active)+"/end",{method:"POST"});const outcome=showOutcome(r);chatMessage("agent",outcome.reason);speak(outcome.reply);$("call-state").textContent="Session closed";$("conversation-meta").textContent="Outcome · "+outcome.title;ctx.active=null;setCallActive(false);await refreshAll()}catch(e){showError(e)}};
 async function transcribeAudio(file){
  if(!ctx.active)return;const sid=ctx.active;
  const consent=window.confirm("Transcribe this mock or consented voice clip? Hosted mode sends this short audio to Groq Whisper for speech recognition. It is not saved in ShiftRelay.");
