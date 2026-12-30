@@ -123,14 +123,19 @@ def main():
         with voice.expect_file_chooser() as chooser:
             voice.locator("#audio-file-button").click()
         chooser.value.set_files({"name":"synthetic.wav","mimeType":"audio/wav","buffer":audio_bytes})
-        assert not voice.locator("#transcribe").is_enabled()
+        assert voice.locator("#transcribe").is_enabled()
+        voice.locator("#transcribe").click()
+        assert len(captured)==2
+        assert "consent" in voice.locator("#speech-status").inner_text()
+        voice.locator("#file-consent").check()
+        voice.locator("#transcribe").click()
+        voice.wait_for_function("document.querySelector(\"#audio-transcript\").value.includes(\"Fridge not cooling\")")
+        assert len(captured)==3
         voice.locator("#speak-enabled").uncheck()
         voice.locator("#visit").select_option("V05")
         voice.locator("#start-call").click()
         voice.wait_for_function("document.querySelector('#session-caption').textContent === 'Session active'")
-        assert voice.locator("#transcribe").is_enabled()
-        voice.locator("#transcribe").click()
-        voice.wait_for_function("document.querySelector('#details').value.includes('Fridge not cooling')")
+        assert "Fridge not cooling" in voice.locator("#details").input_value()
         assert len(captured)==3
 
         # Emulate exact public-sandbox expiry from a Render restart. Forward valid

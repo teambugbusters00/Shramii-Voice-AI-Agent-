@@ -86,12 +86,13 @@ async function refreshAll(){
 document.querySelectorAll("#view-studio input,#view-studio select,#view-studio textarea").forEach(x=>x.addEventListener("input",()=>{ctx.configDirty=true;$("config-status").textContent="Unsaved changes."}));
 $("save-config").onclick=async()=>{try{requireConnection();const body={name:$("cfg-name").value,model_provider:$("cfg-provider").value,language:$("cfg-language").value,greeting_en:$("cfg-en").value,greeting_hi:$("cfg-hi").value,voice_rate:Number($("cfg-rate").value),faq_enabled:$("cfg-faq").value==="true",max_turns:Number($("cfg-turns").value),input_token_estimate:Number($("cfg-budget").value),idle_seconds:Number($("cfg-timeout").value),invalid_retries:Number($("cfg-retry").value),off_topic_redirects:Number($("cfg-redirect").value)};ctx.agent=await api("/v1/agent",{method:"PATCH",body:JSON.stringify(body)});ctx.configDirty=false;updateConfigUI();$("config-status").textContent="Saved. New conversations use these settings.";toast("Agent configuration saved")}catch(e){showError(e)}};
 let micRecorder=null,micStream=null,micTimeout=null,micChunks=[],micSession=null,micBusy=false;
+let uploadBusy=false;
 function configureSpeechControls(){
  const browserSpeech=window.SpeechRecognition||window.webkitSpeechRecognition;const record=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder&&ctx.health.transcription_enabled);
  const fileReady=!!(ctx.connected&&ctx.health.transcription_enabled);
  $("recording").disabled=!fileReady;$("audio-file-button").disabled=!fileReady;
- $("transcribe").disabled=!fileReady||!ctx.active||!$("recording").files.length;$("mic").disabled=(!browserSpeech&&!record)||!ctx.active||micBusy;
- if(!ctx.active){$("speech-status").textContent=fileReady?"Select an audio file now, then start a conversation to transcribe it.":"Start a conversation to enable Dictate; hosted audio transcription may be unavailable.";if(micRecorder&&micRecorder.state==="recording"){micSession=null;micRecorder.stop()}}
+ $("transcribe").disabled=!fileReady||uploadBusy||!$("recording").files.length;$("mic").disabled=(!browserSpeech&&!record)||!ctx.active||micBusy;
+ if(!ctx.active){$("speech-status").textContent=fileReady?"Select an audio file and approve transcription. You can preview the transcript before starting a conversation.":"Audio transcription provider unavailable or workspace not connected. You can still type a response.";if(micRecorder&&micRecorder.state==="recording"){micSession=null;micRecorder.stop()}}
  else if(record)$("speech-status").textContent=liveVoice?"Voice conversation is active; microphone automatically resumes after the agent.":"Press Dictate to record up to 15 seconds and transcribe after you stop. Consented/mock audio only.";
  else if(!browserSpeech)$("speech-status").textContent="Browser dictation unavailable. Type your response.";
 }
@@ -272,22 +273,25 @@ $("submit").onclick=()=>sendTurn($("details").value.trim()).catch(showError);$("
 document.querySelectorAll("[data-fill]").forEach(b=>b.onclick=()=>{if(!ctx.active){toast("Start a conversation first",true);return}$("details").value=b.dataset.fill;$("details").focus()});
 $("no-answer").onclick=()=>sendTurn(null).catch(showError);
 $("end-call").onclick=async()=>{if(!ctx.active||turnInFlight)return;stopLiveVoice();try{const r=await api("/v1/conversation/"+encodeURIComponent(ctx.active)+"/end",{method:"POST"});const outcome=showOutcome(r);chatMessage("agent",outcome.reason);speak(outcome.reply);$("call-state").textContent="Session closed";$("conversation-meta").textContent="Outcome · "+outcome.title;ctx.active=null;setCallActive(false);await refreshAll()}catch(e){showError(e)}};
-async function transcribeAudio(file){
- if(!ctx.active){$("speech-status").textContent="Start a conversation before transcribing.";return}
- const sid=ctx.active;
+async function transcribeAudio(file,{fileUpload=false}={}){
+ if(!ctx.connected){$("speech-status").textContent="Connect your workspace before transcribing.";return}
+ if(!ctx.health.transcription_enabled){$("speech-status").textContent="Audio transcription provider is unavailable.";return}
+ if(!fileUpload&&!ctx.active){$("speech-status").textContent="Start a conversation before dictating.";return}
+ if(uploadBusy)return;
+ const sid=ctx.active,workspace=ctx.key;
  const ext=(file.name||"").split(".").pop().toLowerCase();
  const mediaTypes={wav:"audio/wav",mp3:"audio/mpeg",m4a:"audio/mp4",mp4:"audio/mp4",ogg:"audio/ogg",webm:"audio/webm",flac:"audio/flac"};
  const aliases={"audio/x-m4a":"audio/mp4","audio/mp3":"audio/mpeg","audio/wave":"audio/wav","audio/x-flac":"audio/flac"};
- const raw=(file.type||"").split(";")[0].toLowerCase();const media=aliases[raw]||raw||mediaTypes[ext];
+ const raw=(file.type||"").split(";")[0].toLowerCase();const media=aliases[raw]||(["","application/octet-stream","video/mp4"].includes(raw)?mediaTypes[ext]:raw);
  if(!["audio/webm","audio/ogg","audio/wav","audio/x-wav","audio/mp4","audio/mpeg","audio/flac"].includes(media)){$("speech-status").textContent="Unsupported audio type. Choose WAV, MP3, M4A, WebM, Ogg or FLAC.";return}
  if(file.size>(ctx.health.public_mode?2000000:5000000)){$("speech-status").textContent="Audio clip too large. Choose a shorter clip (max 2 MB in hosted mode).";return}
 
- const consent=window.confirm("Transcribe this mock or consented voice clip? Hosted mode sends this short audio to Groq Whisper for speech recognition. It is not saved in ShiftRelay.");
- if(!consent){$("speech-status").textContent="Audio was not sent.";return}
- $("speech-status").textContent="Transcribing audio…";
+ const consent=fileUpload?$("file-consent").checked:window.confirm("Transcribe this mock or consented voice clip? Hosted mode sends this short audio to Groq Whisper for speech recognition. It is not saved in ShiftRelay.");
+ if(!consent){$("speech-status").textContent=fileUpload?"Check the selected-file transcription consent first. Audio was not sent.":"Audio was not sent.";return}
+ uploadBusy=true;$("transcribe").disabled=true;$("speech-status").textContent="Transcribing audio…";
  try{const r=await api("/v1/transcribe/"+$("lang").value,{method:"POST",headers:{"Content-Type":media,"X-Audio-Consent":"confirmed"},body:file});
- if(ctx.active!==sid)return;$("details").value=r.transcript||"";$("speech-status").textContent=r.transcript?"Transcript captured. Review and correct it before sending.":"No speech detected. Try again or type your response.";$("details").focus()
- }catch(e){$("speech-status").textContent="Could not transcribe: "+e.message;showError(e)}
+ if(ctx.key!==workspace||(!fileUpload&&ctx.active!==sid))return;$("details").value=r.transcript||"";if(fileUpload){$("audio-preview").hidden=false;$("audio-transcript").value=r.transcript||""}$("speech-status").textContent=r.transcript?(ctx.active?"Transcript captured. Review and correct it before sending.":"Transcript captured. Start a text conversation to send it when ready."):"No speech detected. Try again or type your response.";if(ctx.active)$("details").focus()
+ }catch(e){$("speech-status").textContent="Could not transcribe: "+e.message;showError(e)}finally{uploadBusy=false;$("transcribe").disabled=!ctx.connected||!ctx.health.transcription_enabled||!$("recording").files.length}
 }
 function stopMic(){if(micRecorder&&micRecorder.state==="recording")micRecorder.stop()}
 $("mic").onclick=async()=>{
@@ -311,10 +315,10 @@ $("mic").onclick=async()=>{
 };
 $("audio-file-button").onclick=()=>{$("recording").click()};
 $("recording").onchange=()=>{
- const selected=$("recording").files[0];configureSpeechControls();
- if(selected)$("speech-status").textContent=selected.name.slice(0,80)+(ctx.active?" selected. Click Transcribe to review the text.":" selected. Start a conversation to transcribe.");
+ const selected=$("recording").files[0];configureSpeechControls();$("file-transcription-panel").hidden=!selected;$("file-consent").checked=false;$("audio-preview").hidden=true;$("audio-transcript").value="";
+ if(selected){$("selected-audio-name").textContent=selected.name.slice(0,100);$("speech-status").textContent="File selected. Check consent and click Transcribe to preview the text."}
 };
-$("transcribe").onclick=async()=>{const file=$("recording").files[0];if(!file)return toast("Choose an audio file first.",true);await transcribeAudio(file)};
+$("transcribe").onclick=async()=>{const file=$("recording").files[0];if(!file)return toast("Choose an audio file first.",true);await transcribeAudio(file,{fileUpload:true})};
 
 async function loadCalls(){const [c,s]=await Promise.all([api("/v1/calls"),api("/v1/conversations")]);$("call-count").textContent=c.items.length;$("calls-list").replaceChildren(table(c.items,[["visit_id","Visit"],["decision","Outcome","tag"],["timestamp","Time","date"]],async row=>{try{$("call-evidence").textContent=pretty(await api("/v1/calls/"+encodeURIComponent(row.event_id)))}catch(e){showError(e)}}));$("sessions-list").replaceChildren(table(s.items,[["visit_id","Visit"],["status","Status","tag"],["turns","Turns"],["terminal_reason","End reason"]],async row=>{try{$("call-evidence").textContent=pretty(await api("/v1/conversation/"+encodeURIComponent(row.session_id)))}catch(e){showError(e)}}))}
 $("reload-calls").onclick=()=>loadCalls().catch(showError);
