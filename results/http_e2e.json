@@ -1,0 +1,63 @@
+{
+  "test_method": "Actual FastAPI ASGI TestClient route invocations, not browser rendering",
+  "health": {
+    "status": "ok",
+    "scope": "mock booking service",
+    "voice_enabled": true,
+    "transcription_enabled": true
+  },
+  "tts": {
+    "status": 200,
+    "bytes": 528940,
+    "wav_header": "RIFF"
+  },
+  "asr": {
+    "transcript": "hello this is the repair visit confirmation assistant press one to confirm tomorrow's visit to to cancel or three to reschedule",
+    "language": "en",
+    "audio_seconds": 7.349,
+    "inference_seconds": 4.835,
+    "mean_word_confidence": 0.9731,
+    "requires_transcript_confirmation": true
+  },
+  "event": {
+    "result": {
+      "visit_id": "V01",
+      "decision": "confirmed",
+      "reason": "Customer confirmed and supplied all required details.",
+      "replacement": null
+    },
+    "extracted": {
+      "problem": "Fridge not cooling",
+      "landmark": "Clock Tower",
+      "preferred_slot": "09:00",
+      "urgent": false,
+      "unavailable": false,
+      "opt_out": false,
+      "ambiguous": false,
+      "question": null,
+      "language": "en"
+    },
+    "faq_answer": null,
+    "replayed": false
+  },
+  "replay": true,
+  "dispatch_ready": [
+    {
+      "technician_id": "T1",
+      "date": "2026-12-31",
+      "slot": "09:00",
+      "visit_id": "V01",
+      "status": "confirmed"
+    }
+  ],
+  "coverage": {
+    "safe_greedy": {
+      "safe": 28,
+      "unsafe": 0
+    },
+    "safe_matching": {
+      "safe": 29,
+      "unsafe": 0
+    }
+  }
+}

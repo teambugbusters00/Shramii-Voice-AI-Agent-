@@ -61,3 +61,28 @@ jobs:
             results/trace_failed.json
             results/model_smoke.json
             results/shift_guard.json
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-lock.txt playwright==1.52.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Verify actual console
+        env:
+          AGENT_API_TOKEN: browser-integration-test-only
+        run: |
+          python serve.py > /tmp/agent-api.log 2>&1 &
+          pid=$!
+          trap 'kill $pid || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && break || sleep 1; done
+          python tests/browser_check.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: console-browser-evidence
+          path: |
+            results/console-desktop.png
+            results/console-mobile.png

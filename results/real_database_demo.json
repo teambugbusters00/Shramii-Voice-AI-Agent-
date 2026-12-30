@@ -4,6 +4,14 @@
     "mongodb": "real",
     "langsmith": "local decision logs (not LangSmith traces)"
   },
+  "integrity": {
+    "duplicate_slot_rejected": true,
+    "call_response_count": 10,
+    "outbox_delivered": 10,
+    "mongo_document_count": 10,
+    "mongo_human_query_count": 8,
+    "do_not_call_saved": true
+  },
   "cases": [
     {
       "visit_id": "V01",
@@ -93,7 +101,7 @@
     {
       "visit_id": "V06",
       "decision": "human_urgent",
-      "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified.",
+      "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review.",
       "replacement": null,
       "case": "6",
       "expected": "human_urgent",
@@ -312,24 +320,24 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.779932+00:00",
+          "at": "2026-12-30T15:30:21.169673+00:00",
           "choice": "7",
           "decision": "human_invalid_key"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.781083+00:00",
+          "at": "2026-12-30T15:30:21.170479+00:00",
           "decision": "human_invalid_key",
           "reason": "Invalid selection. Press 1, 2 or 3; simulated retry exhausted."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.781643+00:00",
+          "at": "2026-12-30T15:30:21.170910+00:00",
           "reason": "Invalid selection. Press 1, 2 or 3; simulated retry exhausted."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.782282+00:00"
+      "timestamp": "2026-12-30T15:30:21.171348+00:00"
     },
     {
       "event_id": "event-2",
@@ -361,24 +369,24 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.786353+00:00",
+          "at": "2026-12-30T15:30:21.174554+00:00",
           "choice": "",
           "decision": "human_no_answer"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.787200+00:00",
+          "at": "2026-12-30T15:30:21.175125+00:00",
           "decision": "human_no_answer",
           "reason": "No answer; log and request manual review, no visit confirmation."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.787590+00:00",
+          "at": "2026-12-30T15:30:21.175389+00:00",
           "reason": "No answer; log and request manual review, no visit confirmation."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.788045+00:00"
+      "timestamp": "2026-12-30T15:30:21.175699+00:00"
     },
     {
       "event_id": "event-3",
@@ -420,29 +428,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.792220+00:00",
+          "at": "2026-12-30T15:30:21.178139+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.794529+00:00",
+          "at": "2026-12-30T15:30:21.179804+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.796565+00:00",
+          "at": "2026-12-30T15:30:21.181023+00:00",
           "decision": "human_unavailable",
           "reason": "Customer explicitly will not be home; release slot and arrange new visit manually."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.796974+00:00",
+          "at": "2026-12-30T15:30:21.181334+00:00",
           "reason": "Customer explicitly will not be home; release slot and arrange new visit manually."
         }
       ],
       "replacement": "W11",
-      "timestamp": "2026-12-30T15:17:45.797480+00:00"
+      "timestamp": "2026-12-30T15:30:21.181643+00:00"
     },
     {
       "event_id": "event-4",
@@ -484,29 +492,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.800913+00:00",
+          "at": "2026-12-30T15:30:21.184232+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.801606+00:00",
+          "at": "2026-12-30T15:30:21.184768+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.802353+00:00",
+          "at": "2026-12-30T15:30:21.185332+00:00",
           "decision": "human_unclear",
           "reason": "Missing or ambiguous details; do not invent or dispatch."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.802739+00:00",
+          "at": "2026-12-30T15:30:21.185653+00:00",
           "reason": "Missing or ambiguous details; do not invent or dispatch."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.803222+00:00"
+      "timestamp": "2026-12-30T15:30:21.186031+00:00"
     },
     {
       "event_id": "event-5",
@@ -548,29 +556,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.806640+00:00",
+          "at": "2026-12-30T15:30:21.188881+00:00",
           "choice": "3",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.807364+00:00",
+          "at": "2026-12-30T15:30:21.189397+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.809289+00:00",
+          "at": "2026-12-30T15:30:21.190738+00:00",
           "decision": "human_slot_full",
           "reason": "Requested time full; keep current reservation pending human alternatives."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.809686+00:00",
+          "at": "2026-12-30T15:30:21.191042+00:00",
           "reason": "Requested time full; keep current reservation pending human alternatives."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.810162+00:00"
+      "timestamp": "2026-12-30T15:30:21.191397+00:00"
     },
     {
       "event_id": "event-6",
@@ -605,36 +613,36 @@
         "language": "en"
       },
       "decision": "human_urgent",
-      "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified.",
+      "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review.",
       "faq_id": null,
       "faq_answer": null,
       "requires_human": true,
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.814130+00:00",
+          "at": "2026-12-30T15:30:21.194178+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.814782+00:00",
+          "at": "2026-12-30T15:30:21.194661+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.815555+00:00",
+          "at": "2026-12-30T15:30:21.195247+00:00",
           "decision": "human_urgent",
-          "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified."
+          "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.815953+00:00",
-          "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified."
+          "at": "2026-12-30T15:30:21.195533+00:00",
+          "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.816514+00:00"
+      "timestamp": "2026-12-30T15:30:21.195969+00:00"
     },
     {
       "event_id": "event-7",
@@ -676,29 +684,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.820986+00:00",
+          "at": "2026-12-30T15:30:21.198717+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.821768+00:00",
+          "at": "2026-12-30T15:30:21.199272+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.822530+00:00",
+          "at": "2026-12-30T15:30:21.199853+00:00",
           "decision": "human_unknown_question",
           "reason": "No grounded exact answer in FAQ; no fabricated quote."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.822900+00:00",
+          "at": "2026-12-30T15:30:21.200140+00:00",
           "reason": "No grounded exact answer in FAQ; no fabricated quote."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.823394+00:00"
+      "timestamp": "2026-12-30T15:30:21.200442+00:00"
     },
     {
       "event_id": "event-8",
@@ -740,29 +748,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.827326+00:00",
+          "at": "2026-12-30T15:30:21.202829+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.828286+00:00",
+          "at": "2026-12-30T15:30:21.203285+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.829773+00:00",
+          "at": "2026-12-30T15:30:21.204064+00:00",
           "decision": "human_opt_out",
           "reason": "Suppressed future calls; existing booking requires manual review."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.830329+00:00",
+          "at": "2026-12-30T15:30:21.204353+00:00",
           "reason": "Suppressed future calls; existing booking requires manual review."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.830928+00:00"
+      "timestamp": "2026-12-30T15:30:21.204685+00:00"
     }
   ],
   "all_logs": [
@@ -796,24 +804,24 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.779932+00:00",
+          "at": "2026-12-30T15:30:21.169673+00:00",
           "choice": "7",
           "decision": "human_invalid_key"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.781083+00:00",
+          "at": "2026-12-30T15:30:21.170479+00:00",
           "decision": "human_invalid_key",
           "reason": "Invalid selection. Press 1, 2 or 3; simulated retry exhausted."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.781643+00:00",
+          "at": "2026-12-30T15:30:21.170910+00:00",
           "reason": "Invalid selection. Press 1, 2 or 3; simulated retry exhausted."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.782282+00:00"
+      "timestamp": "2026-12-30T15:30:21.171348+00:00"
     },
     {
       "event_id": "event-2",
@@ -845,24 +853,24 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.786353+00:00",
+          "at": "2026-12-30T15:30:21.174554+00:00",
           "choice": "",
           "decision": "human_no_answer"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.787200+00:00",
+          "at": "2026-12-30T15:30:21.175125+00:00",
           "decision": "human_no_answer",
           "reason": "No answer; log and request manual review, no visit confirmation."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.787590+00:00",
+          "at": "2026-12-30T15:30:21.175389+00:00",
           "reason": "No answer; log and request manual review, no visit confirmation."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.788045+00:00"
+      "timestamp": "2026-12-30T15:30:21.175699+00:00"
     },
     {
       "event_id": "event-3",
@@ -904,29 +912,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.792220+00:00",
+          "at": "2026-12-30T15:30:21.178139+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.794529+00:00",
+          "at": "2026-12-30T15:30:21.179804+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.796565+00:00",
+          "at": "2026-12-30T15:30:21.181023+00:00",
           "decision": "human_unavailable",
           "reason": "Customer explicitly will not be home; release slot and arrange new visit manually."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.796974+00:00",
+          "at": "2026-12-30T15:30:21.181334+00:00",
           "reason": "Customer explicitly will not be home; release slot and arrange new visit manually."
         }
       ],
       "replacement": "W11",
-      "timestamp": "2026-12-30T15:17:45.797480+00:00"
+      "timestamp": "2026-12-30T15:30:21.181643+00:00"
     },
     {
       "event_id": "event-4",
@@ -968,29 +976,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.800913+00:00",
+          "at": "2026-12-30T15:30:21.184232+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.801606+00:00",
+          "at": "2026-12-30T15:30:21.184768+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.802353+00:00",
+          "at": "2026-12-30T15:30:21.185332+00:00",
           "decision": "human_unclear",
           "reason": "Missing or ambiguous details; do not invent or dispatch."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.802739+00:00",
+          "at": "2026-12-30T15:30:21.185653+00:00",
           "reason": "Missing or ambiguous details; do not invent or dispatch."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.803222+00:00"
+      "timestamp": "2026-12-30T15:30:21.186031+00:00"
     },
     {
       "event_id": "event-5",
@@ -1032,29 +1040,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.806640+00:00",
+          "at": "2026-12-30T15:30:21.188881+00:00",
           "choice": "3",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.807364+00:00",
+          "at": "2026-12-30T15:30:21.189397+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.809289+00:00",
+          "at": "2026-12-30T15:30:21.190738+00:00",
           "decision": "human_slot_full",
           "reason": "Requested time full; keep current reservation pending human alternatives."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.809686+00:00",
+          "at": "2026-12-30T15:30:21.191042+00:00",
           "reason": "Requested time full; keep current reservation pending human alternatives."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.810162+00:00"
+      "timestamp": "2026-12-30T15:30:21.191397+00:00"
     },
     {
       "event_id": "event-6",
@@ -1089,36 +1097,36 @@
         "language": "en"
       },
       "decision": "human_urgent",
-      "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified.",
+      "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review.",
       "faq_id": null,
       "faq_answer": null,
       "requires_human": true,
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.814130+00:00",
+          "at": "2026-12-30T15:30:21.194178+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.814782+00:00",
+          "at": "2026-12-30T15:30:21.194661+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.815555+00:00",
+          "at": "2026-12-30T15:30:21.195247+00:00",
           "decision": "human_urgent",
-          "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified."
+          "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.815953+00:00",
-          "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified."
+          "at": "2026-12-30T15:30:21.195533+00:00",
+          "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.816514+00:00"
+      "timestamp": "2026-12-30T15:30:21.195969+00:00"
     },
     {
       "event_id": "event-7",
@@ -1160,29 +1168,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.820986+00:00",
+          "at": "2026-12-30T15:30:21.198717+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.821768+00:00",
+          "at": "2026-12-30T15:30:21.199272+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.822530+00:00",
+          "at": "2026-12-30T15:30:21.199853+00:00",
           "decision": "human_unknown_question",
           "reason": "No grounded exact answer in FAQ; no fabricated quote."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.822900+00:00",
+          "at": "2026-12-30T15:30:21.200140+00:00",
           "reason": "No grounded exact answer in FAQ; no fabricated quote."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.823394+00:00"
+      "timestamp": "2026-12-30T15:30:21.200442+00:00"
     },
     {
       "event_id": "event-8",
@@ -1224,29 +1232,29 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.827326+00:00",
+          "at": "2026-12-30T15:30:21.202829+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.828286+00:00",
+          "at": "2026-12-30T15:30:21.203285+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.829773+00:00",
+          "at": "2026-12-30T15:30:21.204064+00:00",
           "decision": "human_opt_out",
           "reason": "Suppressed future calls; existing booking requires manual review."
         },
         {
           "node": "human_handoff",
-          "at": "2026-12-30T15:17:45.830329+00:00",
+          "at": "2026-12-30T15:30:21.204353+00:00",
           "reason": "Suppressed future calls; existing booking requires manual review."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.830928+00:00"
+      "timestamp": "2026-12-30T15:30:21.204685+00:00"
     },
     {
       "event_id": "event-9",
@@ -1288,24 +1296,24 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.834749+00:00",
+          "at": "2026-12-30T15:30:21.207686+00:00",
           "choice": "1",
           "decision": "collect"
         },
         {
           "node": "detail",
-          "at": "2026-12-30T15:17:45.835764+00:00",
+          "at": "2026-12-30T15:30:21.208163+00:00",
           "mode": "deterministic_offline"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.836875+00:00",
+          "at": "2026-12-30T15:30:21.208733+00:00",
           "decision": "confirmed",
           "reason": "Customer confirmed and supplied all required details."
         }
       ],
       "replacement": null,
-      "timestamp": "2026-12-30T15:17:45.837641+00:00"
+      "timestamp": "2026-12-30T15:30:21.209104+00:00"
     },
     {
       "event_id": "event-10",
@@ -1337,19 +1345,19 @@
       "decision_log": [
         {
           "node": "calling",
-          "at": "2026-12-30T15:17:45.841545+00:00",
+          "at": "2026-12-30T15:30:21.211313+00:00",
           "choice": "2",
           "decision": "cancel"
         },
         {
           "node": "decision",
-          "at": "2026-12-30T15:17:45.843475+00:00",
+          "at": "2026-12-30T15:30:21.212370+00:00",
           "decision": "cancel",
           "reason": "Customer explicitly cancelled; eligible waiting-list customer accepted freed slot."
         }
       ],
       "replacement": "W12",
-      "timestamp": "2026-12-30T15:17:45.844033+00:00"
+      "timestamp": "2026-12-30T15:30:21.212755+00:00"
     }
   ]
 }

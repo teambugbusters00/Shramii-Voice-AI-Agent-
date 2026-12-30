@@ -13,3 +13,6 @@ verified-ci/
 *.wav
 *.onnx
 *.pth
+pw-browsers/
+verified-ci-v2/
+walkthrough_silent.mp4

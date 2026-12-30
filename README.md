@@ -44,7 +44,7 @@ Default quick start uses actual LangGraph + LangChain, SQLite for SQL storage an
 | Hindi valid confirmation (additional) | confirmed |
 | Cancellation (additional) | cancelled, replacement from accepted waiting list |
 
-**Local measured result:** 8/8 required scenarios plus 2 normal cases matched expected outcomes; 7 pytest regression tests passed, including duplicate event replay, unique slot, alternate slot, Mongo failure recovery and rollback. This is test-fixture correctness, not model accuracy. Three dispatch-ready visits; seven held for manual review; two accepted waitlist fills. Inspect [observed run log](results/run.log) and [actual JSON](results/demo.json).
+**Local measured result:** 8/8 required scenarios plus 2 normal cases matched expected outcomes; 7 core pytest regression tests passed (11 total with shift guard/API extension), including duplicate event replay, unique slot, alternate slot, Mongo failure recovery and rollback. This is test-fixture correctness, not model accuracy. Three dispatch-ready visits; seven held for manual review; two accepted waitlist fills. Inspect [observed run log](results/run.log) and [actual JSON](results/demo.json).
 
 ## Submission items
 - [Workflow diagram](docs/graph.mmd) (generated from actual graph) and [integration design](docs/integration.md).
@@ -52,7 +52,7 @@ Default quick start uses actual LangGraph + LangChain, SQLite for SQL storage an
 - [Ten bilingual JSONL examples](data/training_examples.jsonl), manually specified illustrative targets; no training claimed.
 - [Success trace](results/trace_successful.json), [failed trace](results/trace_failed.json): local graph callback capture; hosted LangSmith URLs require a configured key.
 - [Tests](tests/test_agent.py), [CI](.github/workflows/test.yml).
-- Real database CI evidence: [verified 10-case output](results/real_database_demo.json), original CI archive SHA256 `e3b36cff1a3d5558e288281ef382dd1b639ae8312812ec4bc3b05a5ef9213601` (first passing run).
+- Real database CI evidence: [verified 10-case output](results/real_database_demo.json), original CI archive SHA256 `e3b36cff1a3d5558e288281ef382dd1b639ae8312812ec4bc3b05a5ef9213601` (first passing run). The final [second run](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52781042036) added explicit real SQL collision rejection, all 10 outbox deliveries, 10 actual MongoDB documents and 8 human-review query rows. [Artifact provenance](results/ci_evidence.json).
 
 ## Why two databases?
 Relational bookings and technicians need referential integrity, unique slot constraints, transactions and SQL querying. Transcripts/structured extraction/variable agent logs suit document storage. SQL outbox makes Mongo failures retryable; a replay checks the event fingerprint and never reallocates a slot twice. The demo serializes schedule mutations; production should adopt per-row locks/versioning and retry conflict handling. Use actual consent, authentication and privacy controls before connecting a real service.
@@ -65,3 +65,7 @@ Company-specific research and safe reliever allocation: [public-source research 
 
 ## Local operations console
 Set `AGENT_API_TOKEN` (local secret) and start `python serve.py`. Open http://127.0.0.1:8000. The console calls authenticated FastAPI endpoints and actual LangGraph operations, including idempotent call events, separate dispatch-ready/hold listings, human queue and scenario comparison. For voice, install optional requirements and download checkpoints as in [voice guide](docs/voice.md), then set `TTS_MODEL_DIR=tts_models` and `ASR_MODEL_DIR=asr_models`. The UI can play actual Hindi/English voice prompts and transcribe a user-consented file. Use mock data only; a production deployment still requires tenancy, consent, provider authentication and monitoring.
+
+### Additional verification
+- [Actual offline voice API route tests](results/http_e2e.json) and [reproducible verifier](verify_audio_api.py). Actual ASGI requests produced audio and transcript, then invoked the LangGraph decision path, replay, schedule and shift research. Local browser executable/download was unavailable; a separate GitHub browser regression is included.
+- [Three-minute submission walkthrough](media/Shramii-Voice-AI-Agent-Demo.mp4) (AI narration, measured outputs and company extension; no personal voice recording).
