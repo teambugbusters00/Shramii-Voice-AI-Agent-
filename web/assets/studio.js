@@ -41,7 +41,7 @@ function table(items,columns,select){if(!items.length)return el("div","No record
  items.forEach(row=>{const r=el("tr");if(select){r.className="clickable";r.tabIndex=0;r.onclick=()=>select(row);r.onkeydown=e=>{if(e.key==="Enter")select(row)}}
  columns.forEach(([prop,caption,kind])=>{const td=el("td");if(kind==="tag")td.append(tag(row[prop]));else if(kind==="date")td.textContent=row[prop]?new Date(row[prop]).toLocaleString():"—";else td.textContent=formatValue(row[prop]);r.append(td)});body.append(r)});t.append(body);return t}
 function miniList(id,pairs){const w=$(id);w.replaceChildren();pairs.forEach(([k,v])=>{const row=el("div");row.append(el("span",k),el("strong",v));w.append(row)})}
-function updateConfigUI(){if(!ctx.agent)return;const a=ctx.agent.config;miniList("agent-summary",[["Agent",a.name],["Default language",a.language==="hi"?"Hindi":"English"],["Model",ctx.agent.model_mode],["Turn budget",a.max_turns],["Token budget",a.input_token_estimate]]);miniList("runtime-summary",[["Selected model",ctx.agent.model_mode],["Groq",ctx.agent.providers?.groq?"Configured":"Not configured"],["Gemini",ctx.agent.providers?.gemini?"Configured":"Not configured"],["Speech output",ctx.health.voice_enabled?"Offline Piper + device voice":"Device voice (browser)"],["Speech input",ctx.health.transcription_enabled?(ctx.health.transcription_provider==="groq_whisper"?"Groq Whisper + mic":"Offline Vosk + mic"):"Device dictation / typed text"],["Fallback","Deterministic safety rules"],["Workspace","Isolated mock data"]]);
+function updateConfigUI(){if(!ctx.agent)return;const a=ctx.agent.config;miniList("agent-summary",[["Agent",a.name],["Default language",a.language==="hi"?"Hindi":"English"],["Model",ctx.agent.model_mode],["Turn budget",a.max_turns],["Token budget",a.input_token_estimate]]);miniList("runtime-summary",[["Selected model",ctx.agent.model_mode],["Groq",ctx.agent.providers?.groq?"Configured":"Not configured"],["Gemini",ctx.agent.providers?.gemini?"Configured":"Not configured"],["Speech output","AI-synthesized Vijay voice (fixed English prompts); device fallback"],["Speech input",ctx.health.transcription_enabled?(ctx.health.transcription_provider==="groq_whisper"?"Groq Whisper + mic":"Offline Vosk + mic"):"Device dictation / typed text"],["Fallback","Deterministic safety rules"],["Workspace","Isolated mock data"]]);
  if(!ctx.configDirty){const map={name:"name",provider:"model_provider",language:"language",en:"greeting_en",hi:"greeting_hi",rate:"voice_rate",faq:"faq_enabled",turns:"max_turns",budget:"input_token_estimate",timeout:"idle_seconds",retry:"invalid_retries",redirect:"off_topic_redirects"};Object.entries(map).forEach(([id,k])=>{$("cfg-"+id).value=String(a[k])});$("lang").value=a.language}}
 async function refreshAll(){
  requireConnection();const [m,a,v,s,c,h]=await Promise.all([api("/v1/metrics"),api("/v1/agent"),api("/v1/visits"),api("/v1/schedule"),api("/v1/calls"),api("/v1/human-review")]);ctx.agent=a;ctx.visits=v.items;
@@ -62,7 +62,45 @@ function configureSpeechControls(){
  else if(!browserSpeech)$("speech-status").textContent="Browser dictation unavailable. Type your response.";
 }
 
-function speak(text){if(!$("speak-enabled").checked||!text||!("speechSynthesis" in window))return;let u=new SpeechSynthesisUtterance(text);u.lang=$("lang").value==="hi"?"hi-IN":"en-IN";u.rate=ctx.agent?.config.voice_rate||1;u.onstart=()=>$("callwave").classList.add("speaking");u.onend=u.onerror=()=>$("callwave").classList.remove("speaking");window.speechSynthesis.cancel();window.speechSynthesis.speak(u)}
+// Only the explicit, finite prompts below can use the consented AI-cloned voice.
+const FIXED_CLONED_PROMPTS=Object.freeze({
+ "Hello, I am ShiftRelay. I can help confirm, cancel or reschedule your mock repair visit. Press 1, 2 or 3.":"greeting",
+ "Describe appliance problem, a nearby landmark, and a preferred slot (09:00 / 11:00 / 14:00 / 16:00).":"details",
+ "Customer confirmed and supplied all required details.":"confirmed",
+ "No answer; log and request manual review, no visit confirmation.":"no-answer",
+ "Customer explicitly cancelled; eligible waiting-list customer accepted freed slot.":"cancelled",
+ "Conversation closed.":"closed"
+});
+let promptAudio=null,speechRun=0;
+function speak(text){
+ const run=++speechRun;
+ if(promptAudio){promptAudio.pause();promptAudio=null}
+ if("speechSynthesis" in window)window.speechSynthesis.cancel();
+ $("callwave").classList.remove("speaking");
+ if(!$("speak-enabled").checked||!text)return;
+ const label=$("voice-source"), english=$("lang").value!=="hi";
+ const setSpeaking=value=>{if(run===speechRun)$("callwave").classList.toggle("speaking",value)};
+ function deviceVoice(){
+  if(run!==speechRun)return;
+  if(label)label.textContent="Device voice · dynamic or unsupported prompt";
+  if(!("speechSynthesis" in window))return;
+  let u=new SpeechSynthesisUtterance(text);u.lang=english?"en-IN":"hi-IN";
+  u.rate=ctx.agent?.config.voice_rate||1;u.onstart=()=>setSpeaking(true);
+  u.onend=u.onerror=()=>setSpeaking(false);window.speechSynthesis.speak(u);
+ }
+ const clip=english&&Object.hasOwn(FIXED_CLONED_PROMPTS,text)&&FIXED_CLONED_PROMPTS[text];
+ if(!clip||!("Audio" in window)){deviceVoice();return}
+ const audio=new Audio("/assets/voice/"+clip+".mp3");promptAudio=audio;
+ audio.playbackRate=Math.min(1.2,Math.max(0.8,ctx.agent?.config.voice_rate||1));
+ let failed=false;
+ function fallback(){if(failed||run!==speechRun)return;failed=true;audio.pause();promptAudio=null;setSpeaking(false);deviceVoice()}
+ audio.onplay=()=>{if(run===speechRun){if(label)label.textContent="AI-synthesized Vijay voice · fixed English prompt";setSpeaking(true)}};
+ audio.onended=()=>{if(run===speechRun){promptAudio=null;setSpeaking(false)}};
+ audio.onerror=fallback;
+ audio.play().catch(fallback);
+}
+
+$("speak-enabled").addEventListener("change",()=>{if(!$("speak-enabled").checked)speak("")});
 function chatMessage(role,text){const box=$("chat");box.querySelector(".chat-empty")?.remove();const item=el("div",undefined,"message "+role);item.append(el("small",role==="agent"?"ShiftRelay agent":"Customer"),el("div",text,"body"));box.append(item);box.scrollTop=box.scrollHeight}
 function setCallActive(active){$("start-call").disabled=active;$("end-call").disabled=!active;$("submit").disabled=!active;$("details").disabled=!active;$("no-answer").disabled=!active;$("visit").disabled=active;$("lang").disabled=active;configureSpeechControls()}
 $("start-call").onclick=async()=>{try{requireConnection();if(!$("visit").value)throw Error("Select an open mock visit.");const r=await api("/v1/conversation/start",{method:"POST",body:JSON.stringify({visit_id:$("visit").value,language:$("lang").value})});ctx.active=r.session_id;ctx.turns=0;$("chat").replaceChildren();chatMessage("agent",r.prompt);$("call-state").textContent="Conversation active";$("session-caption").textContent=r.session_id;$("conversation-meta").textContent="Live bounded session · "+r.language.toUpperCase();$("turn-counter").textContent="0 / "+r.max_turns+" turns";$("decision").textContent="Awaiting customer response.";$("decision").className="decision";setCallActive(true);speak(r.prompt);$("details").focus()}catch(e){showError(e)}};
