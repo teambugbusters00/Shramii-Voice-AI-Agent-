@@ -53,6 +53,9 @@ def main():
         text=page.locator("#decision").inner_text()
         assert "{" not in text and "estimated_input_tokens" not in text
         page.screenshot(path=str(ROOT/"results/studio-playground.png"),full_page=True)
+        page.locator('[data-view="knowledge"]').click()
+        assert "₹199" in page.locator(".price-list-card").inner_text()
+        assert "Not quoted" in page.locator(".price-list-card").inner_text()
         page.locator('[data-view="overview"]').click()
         page.wait_for_function("document.querySelector('#kpi-ready').textContent === '1'")
         page.locator('[data-view="integrations"]').click()

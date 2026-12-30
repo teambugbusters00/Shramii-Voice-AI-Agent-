@@ -96,7 +96,7 @@ Default quick start uses actual LangGraph + LangChain, SQLite for SQL storage an
 
 ## Three agents
 - Calling: simulated prompt, DTMF choices, wrong key, no answer, opt-out; exhaustive event logging.
-- Detail: Hindi/English -> validated JSON; deterministic fallback with optional model; precision-first lexical retrieval over four mock FAQ documents with IDs, grounded answers; unknown total repair quote escalates.
+- Detail: Hindi/English -> validated JSON; deterministic fallback with optional model; precision-first lexical retrieval over four mock FAQ documents with IDs, grounded answers; unknown total repair quote escalates. The explicit [mock service price list](docs/price-list.md) is also shown in the Knowledge Base dashboard.
 - Decision: explicit cancellation/availability/urgency/uncertainty checks; schedule holds for human review, safe available slot allocation, FIFO accepted waitlist replacement. No double bookings. Human branch records a review case.
 - Persistence: Postgres schema, Mongo documents, transactional SQL outbox, unique event IDs, retry-safe replay; the workflow does not mark unconfirmed reservations as dispatch-ready.
 

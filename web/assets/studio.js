@@ -53,7 +53,7 @@ $("refresh").onclick=async()=>{
    try{sessionStorage.removeItem("shiftrelay_workspace_v2")}catch{}
    ++speechRun;if(promptAudio){promptAudio.pause();promptAudio=null}
    if(window.speechSynthesis)window.speechSynthesis.cancel();
-   stopLiveVoice();setCallActive(false);$("details").value="";$("recording").value="";
+   stopLiveVoice();setCallActive(false);$("details").value="";$("recording").value="";$("file-transcription-panel").hidden=true;$("file-consent").checked=false;$("audio-preview").hidden=true;$("audio-transcript").value="";
    $("token").value="";$("api-key-view").textContent="••••••••••••••••";$("hook-secret-view").textContent="••••••••••••••••";
    $("call-state").textContent="Ready to start";$("session-caption").textContent="No active session";
    $("conversation-meta").textContent="Previous temporary workspace expired. Start a new conversation.";
