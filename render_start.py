@@ -7,7 +7,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import JSONResponse
 from agent import Store
 from serve import create_app,PROMPT,DETAIL
+from twilio_trial import mount_twilio
 root=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+mount_twilio(root)
 root.mount("/assets",StaticFiles(directory=Path(__file__).parent/"web/assets"),name="assets")
 # Bounded in-memory mock sessions, never persistent real customer records.
 sessions={};guard=threading.RLock();TTL=1200;MAX=12
