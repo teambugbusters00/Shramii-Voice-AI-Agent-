@@ -102,4 +102,13 @@ async function loadFeed(){const r=await api("/v1/webhooks/events");$("event-feed
 $("reload-feed").onclick=()=>loadFeed().catch(showError);
 $("download-openapi").onclick=async()=>{try{requireConnection();const obj=await api("/v1/openapi");const u=URL.createObjectURL(new Blob([pretty(obj)],{type:"application/json"}));const a=el("a");a.href=u;a.download="shiftrelay-openapi.json";a.click();URL.revokeObjectURL(u);toast("OpenAPI downloaded")}catch(e){showError(e)}};
 $("trigger-hook").onclick=async()=>{try{requireConnection();if(!ctx.integrations)await loadIntegrations();const b=$("trigger-hook");b.disabled=true;try{const body=JSON.stringify({event_id:crypto.randomUUID().replaceAll("-",""),visit_id:$("hook-visit").value,choice:"1",detail:$("hook-detail").value});const ts=String(Math.floor(Date.now()/1000));const enc=new TextEncoder();const k=await crypto.subtle.importKey("raw",enc.encode(ctx.integrations.webhook.secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);const signature=Array.from(new Uint8Array(await crypto.subtle.sign("HMAC",k,enc.encode(ts+"."+body)))).map(n=>n.toString(16).padStart(2,"0")).join("");const r=await api("/v1/webhooks/inbound",{method:"POST",headers:{"X-ShiftRelay-Timestamp":ts,"X-ShiftRelay-Signature":"sha256="+signature},body});$("hook-response").textContent=pretty(r);await refreshAll();toast("Signed callback processed and audited")}finally{b.disabled=false}}catch(e){$("hook-response").textContent=e.message;showError(e)}};
-bootstrap();
+async function phoneStatus(){
+ try{const r=await fetch("/twilio/status",{cache:"no-store"});if(!r.ok)throw Error();const d=await r.json();$("phone-status").textContent=d.outbound_enabled?"Test available":d.configured?"Awaiting one-time code":"Not configured";$("phone-test").disabled=!d.outbound_enabled}
+ catch{$("phone-status").textContent="Local demo only";$("phone-test").disabled=true}
+}
+$("phone-test").onclick=async()=>{const b=$("phone-test"),phone=$("test-phone").value.trim(),code=$("phone-code").value.trim();if(!/^\+[1-9]\d{7,14}$/.test(phone)||!code||!$("phone-consent").checked){$("phone-result").textContent="Enter your approved E.164 number, access code, and consent.";return}
+ b.disabled=true;
+ try{const r=await fetch("/twilio/test-call",{method:"POST",headers:{"Authorization":"Bearer "+code,"Content-Type":"application/json"},body:JSON.stringify({phone,consent:true})});const d=await r.json();$("phone-result").textContent=r.ok?(d.accepted?"Carrier accepted your call request: "+d.status:"Call not accepted: "+d.status+(d.carrier_code?" ("+d.carrier_code+")":"")):(typeof d.detail==="string"?d.detail:"Request rejected.");$("phone-code").value=""}
+ catch{$("phone-result").textContent="Result uncertain; do not retry automatically."}finally{phoneStatus()}
+};
+phoneStatus();bootstrap();

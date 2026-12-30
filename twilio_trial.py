@@ -1,22 +1,30 @@
-"""Opt-in, signed, inbound-only Twilio trial bridge for fictional repair appointments.
+"""Opt-in, signed Twilio trial bridge for fictional repair appointments.
 
-No real work orders, no outbound dialing, no recordings. Only a configured test
+No real work orders or recordings. Outbound test is owner-gated, one-shot and time-limited. Only a configured test
 caller and rented trial number are accepted. One bounded mock graph per call.
 """
 import os,re,time,threading,hmac,hashlib,base64,secrets
+import requests
 from urllib.parse import parse_qsl
 from xml.etree.ElementTree import Element,SubElement,tostring
 from fastapi import HTTPException,Request
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from conversation_policy import Session
 from agent import Store,make_graph,run_case,FAQ
+
+class TestCallRequest(BaseModel):
+    phone:str=Field(pattern=r"^\+[1-9]\d{7,14}$")
+    consent:bool
 
 def config():
     keys=("TWILIO_AUTH_TOKEN","TWILIO_ACCOUNT_SID","TWILIO_PHONE_NUMBER","TWILIO_ALLOWED_CALLER","TWILIO_WEBHOOK_BASE")
     values={k:os.getenv(k,"").strip() for k in keys}
     if not all(values.values()):return None
     if not values["TWILIO_WEBHOOK_BASE"].startswith("https://"):return None
-    if not all(re.fullmatch(r"\+[1-9]\d{7,14}",values[k]) for k in ("TWILIO_PHONE_NUMBER","TWILIO_ALLOWED_CALLER")):return None
+    allowed=[v.strip() for v in values["TWILIO_ALLOWED_CALLER"].split(",") if v.strip()]
+    if not 1<=len(allowed)<=5 or not all(re.fullmatch(r"\+[1-9]\d{7,14}",v) for v in [values["TWILIO_PHONE_NUMBER"],*allowed]):return None
+    values["allowed"]=set(allowed)
     if not re.fullmatch(r"AC[0-9a-fA-F]{32}",values["TWILIO_ACCOUNT_SID"]):return None
     return values
 
@@ -39,7 +47,7 @@ def xml(prompt,action=None,stage="choice"):
     return tostring(root,encoding="unicode")
 
 def mount_twilio(app):
-    lock=threading.RLock();calls={};TTL=300;MAX_CALLS=8
+    lock=threading.RLock();calls={};TTL=300;MAX_CALLS=8;outbound_used=False
     async def verified(request):
         conf=config()
         if not conf:raise HTTPException(503,"Twilio test bridge is not configured")
@@ -55,7 +63,9 @@ def mount_twilio(app):
         expected=signature(conf["TWILIO_AUTH_TOKEN"],url,pairs)
         if not hmac.compare_digest(request.headers.get("x-twilio-signature",""),expected):raise HTTPException(401,"Invalid carrier signature")
         form=dict(pairs)
-        if form.get("AccountSid")!=conf["TWILIO_ACCOUNT_SID"] or form.get("From")!=conf["TWILIO_ALLOWED_CALLER"] or form.get("To")!=conf["TWILIO_PHONE_NUMBER"]:raise HTTPException(403,"Only the authorized trial caller is allowed")
+        inbound=form.get("From") in conf["allowed"] and form.get("To")==conf["TWILIO_PHONE_NUMBER"]
+        outbound=form.get("From")==conf["TWILIO_PHONE_NUMBER"] and form.get("To") in conf["allowed"] and form.get("Direction")=="outbound-api"
+        if form.get("AccountSid")!=conf["TWILIO_ACCOUNT_SID"] or not (inbound or outbound):raise HTTPException(403,"Only the authorized trial caller is allowed")
         if not re.fullmatch(r"CA[0-9a-fA-F]{32}",form.get("CallSid","")):raise HTTPException(422,"Missing call ID")
         return conf,form
     def reply(body):return Response(body,media_type="application/xml",headers={"Cache-Control":"no-store"})
@@ -64,7 +74,36 @@ def mount_twilio(app):
         for key,entry in list(calls.items()):
             if time.monotonic()-entry["created"]>TTL: calls.pop(key)
     @app.get("/twilio/status")
-    def status():return {"configured":bool(config()),"mode":"signed inbound trial; authorized caller only; mock visit; no real dispatch","outbound_enabled":False,"recording_enabled":False}
+    def status():
+        try:active=bool(os.getenv("TWILIO_TEST_TRIGGER")) and 0<int(os.getenv("TWILIO_TEST_EXPIRY","0"))-time.time()<=900 and not outbound_used
+        except ValueError:active=False
+        return {"configured":bool(config()),"mode":"signed trial; authorized caller only; mock visit; no real dispatch","outbound_enabled":bool(config()) and active,"recording_enabled":False}
+    @app.post("/twilio/test-call")
+    def test_call(request:Request,body:TestCallRequest):
+        nonlocal outbound_used
+        conf=config()
+        token=os.getenv("TWILIO_TEST_TRIGGER","")
+        try:expiry=int(os.getenv("TWILIO_TEST_EXPIRY","0"))
+        except ValueError:expiry=0
+        if not conf or not token or len(token)<32 or not 0<expiry-time.time()<=900:raise HTTPException(503,"One-time test disabled")
+        auth=request.headers.get("authorization","")
+        if not hmac.compare_digest(auth,"Bearer "+token):raise HTTPException(401,"Invalid test authorization")
+        if not body.consent:raise HTTPException(403,"Explicit call consent is required")
+        if body.phone not in conf["allowed"]:raise HTTPException(403,"Only verified, approved trial numbers may receive a call")
+        with lock:
+            if outbound_used:raise HTTPException(409,"Test already attempted; no automatic retry")
+            outbound_used=True
+        try:
+            result=requests.post("https://api.twilio.com/2010-04-01/Accounts/"+conf["TWILIO_ACCOUNT_SID"]+"/Calls.json",
+                auth=(conf["TWILIO_ACCOUNT_SID"],conf["TWILIO_AUTH_TOKEN"]),data={
+                "To":body.phone,"From":conf["TWILIO_PHONE_NUMBER"],
+                "Url":conf["TWILIO_WEBHOOK_BASE"].rstrip("/")+"/twilio/voice","Method":"POST","TimeLimit":"90","Timeout":"20"},timeout=12)
+            body=result.json()
+            if not result.ok:
+                return {"accepted":False,"carrier_code":body.get("code"),"status":"rejected; no automatic retry"}
+            return {"accepted":True,"call_sid":body.get("sid"),"status":body.get("status")}
+        except (requests.RequestException,ValueError):
+            return {"accepted":False,"status":"uncertain; no automatic retry"}
     @app.post("/twilio/voice")
     async def voice(request:Request):
         conf,form=await verified(request);sid=form["CallSid"]
