@@ -12,6 +12,9 @@ def main():
         page.locator("#token").fill(os.environ["AGENT_API_TOKEN"])
         page.locator("#connect").click()
         page.wait_for_function("document.querySelector('#kpi-calls').textContent === '0'")
+        assert page.locator('.kg-card').is_visible()
+        assert page.locator('#kg-token-estimate').text_content()=="0"
+        assert page.locator('.kg-svg .kg-node').count()==12
         page.screenshot(path=str(ROOT/"results/studio-overview.png"),full_page=True)
         page.locator('[data-view="studio"]').click()
         page.locator("#cfg-name").fill("ShiftRelay Test Agent")
