@@ -1,6 +1,69 @@
 # Shramii Voice AI Agent | Vijay Ramdev
 
-A consent-safe, three-agent repair-visit confirmation and dispatch system. The assignment accepts text simulation; no real customers are contacted. The scenario has 10 booked visits, 3 technicians and 4 mock waitlist customers. All sample personal details and fares are fictional.
+A consent-safe, three-agent repair-visit confirmation and dispatch system with **ShiftRelay Voice Agent Studio**, a hosted bilingual voice and API integration workspace. The assignment accepts text simulation; no real customers are contacted. The scenario has 10 booked visits, 3 technicians and 4 mock waitlist customers. All sample personal details and fares are fictional.
+
+## Reviewer quick start
+
+- **[Open ShiftRelay Voice Agent Studio](https://shramii-shiftrelay-vijay.onrender.com)** — hosted reviewer workspace.
+- **[Final recorded pitch / walkthrough](https://drive.google.com/open?id=13oK9Q0vL_fJKKNSm2mFEs2XGsn3yuWSZ)**.
+- **[Latest verified runtime commit](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/commit/aeb4bdede85bc952b2bab4409878e6ed9cfc99f8)** · **[passing CI run](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52805368196)** · 27/27 local regression tests.
+
+Both hosted services are on free Render instances and may sleep. Before testing, open the [main service health check](https://shramii-shiftrelay-vijay.onrender.com/health) and [voice engine health check](https://shramii-shiftrelay-voice-engine.onrender.com/health), wait until both report healthy, and then open the main application.
+
+1. Enter **Voice Playground**, select a fictional open visit and English.
+2. Confirm the microphone/transcription consent checkbox. Choose **Start voice conversation** and allow microphone access in the browser.
+3. Speak a choice (confirm, cancel, reschedule), then provide an appliance issue, nearby landmark and available preferred slot, for example: “Fridge not cooling, near Clock Tower, nine AM.”
+4. Observe the transcript, voice response, terminal outcome, human-review queue or dispatch schedule. Try an ambiguous or off-topic request to see bounded recovery. Use typed input if microphone permission is unavailable.
+5. The developer panel exposes authenticated integration examples and a signed mock webhook. No third-party key is needed for the isolated public evaluator session.
+
+**Important:** the browser microphone path and hosted voice engine are working, but this is not a zero-latency or production calling claim. The optional Twilio trial rejected the outbound call with error 21219; do not treat it as verified phone delivery. Reviewers can use the browser without placing a phone call.
+
+## Hosted voice architecture and measured limitations
+
+```mermaid
+flowchart TD
+    MIC["Consented browser microphone"] --> ASR["Groq Whisper speech recognition"]
+    ASR --> POLICY["Bounded LangGraph conversation policy"]
+    POLICY --> MODEL["Groq or Gemini structured extraction"]
+    MODEL --> VALIDATE["Schema validation and deterministic safety gate"]
+    MODEL -->|"Provider unavailable or invalid output"| FALLBACK["Deterministic fallback"]
+    FALLBACK --> VALIDATE
+    VALIDATE --> DECISION{"Validated decision"}
+    DECISION -->|"Confirm or safely allocate"| SQL["Relational booking and dispatch data"]
+    DECISION -->|"Missing, ambiguous or urgent"| REVIEW["Human review queue"]
+    DECISION -->|"Cancel or postpone"| SQL
+    SQL --> LOG["SQL outbox and MongoDB decision logs"]
+    REVIEW --> LOG
+    LOG --> RESPONSE["Eligible agent response"]
+    RESPONSE -->|"Fixed English prompt"| CACHE["Cached AI-synthesized audio"]
+    RESPONSE -->|"Eligible dynamic English reply"| VOICE["Authenticated Render voice engine: ZipVoice INT8"]
+    VOICE --> STREAM["Streamed audio segments"]
+    CACHE --> PLAY["Browser playback"]
+    STREAM --> PLAY
+    RESPONSE -->|"Hindi, custom or unsupported"| DEVICE["Device speech fallback"]
+    DEVICE --> PLAY
+```
+
+The original [assignment graph](docs/graph.mmd) is retained as a separate Mermaid source.
+
+- Six cached English prompts are local Chatterbox-cloned, AI-synthesized recordings. Live dynamic English synthesis is provided by a separate free CPU service running **ZipVoice INT8**, conditioned on an approved AI-generated clip derived from Vijay's original Chatterbox clone. The interface discloses AI synthesis; raw original recording, model conditionings/speaker embeddings and credentials are not published.
+- Dynamic audio is restricted to the authenticated workspace's eligible latest agent reply, with finite synthesis budgets. No unrestricted text-to-cloned-voice API is exposed. Hindi/custom configuration and errors fall back to device speech where supported. Fixed audio avoids model startup for common prompts.
+- On the measured free CPU streaming test, first audio arrived at **27.44 s**; five audio segments completed in **59.32 s** total for **4.89 s** of generated audio. The prior nonstreaming run took **60.6 s**. These are measured examples, not a latency guarantee; streaming permits earlier playback, but free CPU is slow. 
+- The voice engine does not require a paid service for this deployment. Free-tier availability and cold-start times can vary. Clear the microphone consent checkbox to disable automatic speech submission. Only use fictional or explicitly consented audio.
+- API routes require a workspace bearer key; service-to-service voice requests use a separate server-held token. The browser never receives the provider API keys. Session and retry budgets prevent an unbounded conversation. See [developer integration](docs/integration-api.md), [fixed voice provenance](docs/fixed-voice.md), [Twilio trial notes](docs/twilio-trial.md) and [local voice guide](docs/voice.md).
+
+### Hosted environment configuration
+
+Configure secrets on the host, not in client code or the repository. Names only:
+
+| Service | Environment variables |
+|---|---|
+| Main agent | `GROQ_API_KEY`, `GROQ_MODEL` (optional), `GEMINI_API_KEY`, `GEMINI_MODEL` (optional), `SHIFTRELAY_VOICE_SERVICE_URL`, `SHIFTRELAY_VOICE_SERVICE_TOKEN` |
+| Separate voice engine | `SHIFTRELAY_VOICE_SERVICE_TOKEN`, `PORT` (platform assigned) |
+| Local authenticated API | `AGENT_API_TOKEN`, `TTS_MODEL_DIR`, `ASR_MODEL_DIR` |
+| Real database adapter testing | `POSTGRES_DSN`, `MONGODB_URI` (isolated fixtures only) |
+
+The original offline/local voice mode, real PostgreSQL + MongoDB integration proof, diagrams, test data, traces and research below remain part of the submission.
 
 ## Quick start
 
@@ -22,7 +85,7 @@ Set the following environment variables in a local terminal, never commit secret
 - `GROQ_API_KEY`: enables LangChain ChatGroq structured output with Pydantic. `GROQ_MODEL` optional. Without this, the LangChain RunnableLambda uses a transparent bilingual deterministic parser. Its limitations are explicit; no hosted model run is claimed.
 - `LANGSMITH_API_KEY`, `LANGSMITH_TRACING=true`, `LANGSMITH_PROJECT=shramii-voice-agent`: enables hosted trace upload with the real LangSmith SDK. Run `python trace_demo.py` to get actual successful and intentionally failed graph trace URLs. Without the key the shipped local trace captures are **not hosted LangSmith links**.
 
-Default quick start uses actual LangGraph + LangChain, SQLite for SQL storage and mongomock for Mongo-like storage. The alternate database adapters passed real PostgreSQL 16 and MongoDB 7 service integration in [GitHub Actions run 52778799570](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52778799570). No unverified hosted trace, model or production telephony claim.
+Default quick start uses actual LangGraph + LangChain, SQLite for SQL storage and mongomock for Mongo-like storage. The alternate database adapters passed real PostgreSQL 16 and MongoDB 7 service integration in [GitHub Actions run 52778799570](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52778799570). No unverified hosted trace or production telephony claim. The hosted evaluator voice path is documented above.
 
 ## Three agents
 - Calling: simulated prompt, DTMF choices, wrong key, no answer, opt-out; exhaustive event logging.
@@ -44,7 +107,7 @@ Default quick start uses actual LangGraph + LangChain, SQLite for SQL storage an
 | Hindi valid confirmation (additional) | confirmed |
 | Cancellation (additional) | cancelled, replacement from accepted waiting list |
 
-**Local measured result:** 8/8 required scenarios plus 2 normal cases matched expected outcomes; 7 core pytest regression tests passed (11 total with shift guard/API extension), including duplicate event replay, unique slot, alternate slot, Mongo failure recovery and rollback. This is test-fixture correctness, not model accuracy. Three dispatch-ready visits; seven held for manual review; two accepted waitlist fills. Inspect [observed run log](results/run.log) and [actual JSON](results/demo.json).
+**Local measured result:** 8/8 required scenarios plus 2 normal cases matched expected outcomes; 7 core pytest regression tests passed (11 total with shift guard/API extension), including duplicate event replay, unique slot, alternate slot, Mongo failure recovery and rollback. This is historical test-fixture correctness, not model accuracy. The later runtime release has 27/27 local regression tests passing. Three dispatch-ready visits; seven held for manual review; two accepted waitlist fills. Inspect [observed run log](results/run.log) and [actual JSON](results/demo.json).
 
 ## Submission items
 - [Workflow diagram](docs/graph.mmd) (generated from actual graph) and [integration design](docs/integration.md).
@@ -71,10 +134,10 @@ Set `AGENT_API_TOKEN` (local secret) and start `python serve.py`. Open http://12
 - [Three-minute submission walkthrough](media/Shramii-Voice-AI-Agent-Demo.mp4) (AI narration, measured outputs and company extension; no personal voice recording).
 
 ### Hosted evaluator mode
-`python render_start.py` serves public, isolated fictional-data sessions (bounded and expiring). It executes the same actual graph and coverage engine but never connects to production databases. System/browser TTS is optional; genuine local Piper/Vosk voice inference remains in the separately tested local mode. No real phone calls or private voice recordings. Session isolation regression added (12 total local tests passed).
+`python render_start.py` serves public, isolated fictional-data sessions (bounded and expiring). It executes the same actual graph and coverage engine but never connects to production databases. The current reviewer mode supports consented Groq Whisper microphone transcription, six cached English AI-synthesized prompts and restricted streamed dynamic voice synthesis, alongside device speech fallback. Genuine local Piper/Vosk voice inference remains in the separately tested local mode. No successful real outbound call is claimed. Session isolation is covered by the regression suite.
 
 ## Live reviewer console and intent training
-[Live application](https://shramii-shiftrelay-vijay.onrender.com) · [Verified live tests](results/live_host_check.json) · [Passed desktop/mobile Chromium and real DB CI](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52782993758). Public sessions are isolated mock data; system voice depends on device; genuine offline Piper/Vosk local mode is documented separately.
+[Live application](https://shramii-shiftrelay-vijay.onrender.com) · [Verified live tests](results/live_host_check.json) · [Passed desktop/mobile Chromium and real DB CI](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52782993758). Public sessions are isolated mock data. The latest hosted browser voice path and device fallback are explained in the reviewer quick start above; genuine offline Piper/Vosk local mode remains documented separately.
 
 New independent supervised [intent training](docs/intent-training.md): official CLINC150 crowdsourced English corpus, 15,000 training rows, 4,500 official held-out rows, 90.53% top-1, 90.43% macro F1, 98.46% accepted precision at 72.04% coverage, 4.50% OOS false acceptance. Test is general English NLU, not Shramii-specific phone-call accuracy. Optional local classifier is advisory only; scheduling remains deterministic. [Measured report](results/intent_metrics.json).
 
@@ -85,4 +148,4 @@ New independent supervised [intent training](docs/intent-training.md): official 
 
 [Open the hosted reviewer workspace](https://shramii-shiftrelay-vijay.onrender.com). The new console includes agent configuration, bilingual voice/text playground, bounded multi-turn sessions, workspace FAQ, call history, human review, dispatch and workforce coverage, a signed webhook and a developer integration panel. Each fictional hosted workspace has a separate session identifier and bearer key. Existing conversations retain their starting configuration.
 
-[Developer API reference and Python integration](docs/integration-api.md). The authenticated OpenAPI document and webhook test are available in the developer panel. Configure `GROQ_API_KEY` and/or `GEMINI_API_KEY` on the server (never expose keys to clients). `GEMINI_MODEL` selects the Gemini model; actual provider availability and extraction mode are reported separately. If a provider fails, deterministic extraction and the safety gate remain active. The public sandbox is bounded and does not use live customer data or connect to a phone carrier. Local offline speech adapters and real-database integration remain available separately.
+[Developer API reference and Python integration](docs/integration-api.md). The authenticated OpenAPI document and webhook test are available in the developer panel. Configure `GROQ_API_KEY` and/or `GEMINI_API_KEY` on the server (never expose keys to clients). `GEMINI_MODEL` selects the Gemini model; actual provider availability and extraction mode are reported separately. If a provider fails, deterministic extraction and the safety gate remain active. The public sandbox is bounded and does not use live customer data. A separate optional, consent-gated Twilio trial integration exists, but carrier delivery was rejected (21219) and is not represented as a working live-call path. Local offline speech adapters and real-database integration remain available separately.
