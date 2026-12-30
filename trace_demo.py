@@ -10,7 +10,7 @@ def main():
     hosted=bool(os.getenv("LANGSMITH_API_KEY") and os.getenv("LANGSMITH_TRACING","").lower()=="true")
     # Explicit workspace and region support for workspace-scoped keys.
     endpoint=(os.getenv("LANGSMITH_ENDPOINT") or "https://api.smith.langchain.com").rstrip("/")
-    allowed_endpoints={"https://api.smith.langchain.com","https://eu.api.smith.langchain.com"}
+    allowed_endpoints={"https://api.smith.langchain.com","https://eu.api.smith.langchain.com","https://aws.api.smith.langchain.com","https://apac.api.smith.langchain.com","https://azure.api.smith.langchain.com"}
     if hosted and endpoint not in allowed_endpoints:
         raise ValueError("Unsupported LangSmith cloud endpoint; refusing to send the API key")
     workspace_id=(os.getenv("LANGSMITH_WORKSPACE_ID") or "").strip()
