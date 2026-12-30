@@ -99,6 +99,25 @@ async function listenNext(){
 }
 function afterAgentSpeech(run){if(run===speechRun&&liveVoice&&ctx.active)listenNext()}
 
+async function playCloneStream(response,run,label,setSpeaking){
+ const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",played=false,done=false,failed=false;
+ try{
+  while(run===speechRun&&!done){
+   const part=await reader.read();if(part.done)break;buffer+=decoder.decode(part.value,{stream:true});let newline;
+   while((newline=buffer.indexOf("\n"))>=0&&run===speechRun){
+    const raw=buffer.slice(0,newline);buffer=buffer.slice(newline+1);if(!raw)continue;const record=JSON.parse(raw);
+    if(record.type==="done"){done=true;break}if(record.type==="error"){failed=true;break}if(record.type!=="audio")continue;
+    const bytes=Uint8Array.from(atob(record.wav),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:"audio/wav"}));const audio=new Audio(url);promptAudio=audio;audio.playbackRate=Math.min(1.2,Math.max(.8,ctx.agent?.config.voice_rate||1));
+    try{await new Promise((resolve,reject)=>{audio.onplay=()=>{played=true;setSpeaking(true);if(label)label.textContent="AI-synthesized Vijay voice · streaming reply";if(liveVoice)liveStatus("Agent speaking…")};audio.onended=resolve;audio.onerror=reject;audio.onpause=resolve;audio.play().catch(reject)})}finally{URL.revokeObjectURL(url);if(promptAudio===audio)promptAudio=null;setSpeaking(false)}
+   }
+   if(failed)break;
+  }
+ }catch(e){failed=true}finally{reader.cancel().catch(()=>{});setSpeaking(false)}
+ if(run!==speechRun)return true;
+ if(!played)return false;
+ if(!done||failed){if(label)label.textContent="AI-cloned stream interrupted; see complete reply in chat."}
+ afterAgentSpeech(run);return true;
+}
 async function speak(text,sid=ctx.active){
  const run=++speechRun;
  if(promptAudio){promptAudio.pause();promptAudio=null}
@@ -119,7 +138,7 @@ async function speak(text,sid=ctx.active){
  let source=clip?"/assets/voice/"+clip+".mp3":null,customURL=null,mode="fixed English prompt";
  if(!clip&&english&&sid&&ctx.health.dynamic_clone_configured){
   if(label)label.textContent="Generating live AI-cloned voice…";if(liveVoice)liveStatus("Agent is generating voice…");
-  try{const response=await request("/v1/conversation/"+encodeURIComponent(sid)+"/voice/latest",{method:"POST",timeoutMs:120000});const blob=await response.blob();if(run!==speechRun)return;customURL=URL.createObjectURL(blob);source=customURL;mode="dynamic English reply"}catch(e){if(label)label.textContent="Dynamic clone unavailable, using device voice"}
+  try{const response=await request("/v1/conversation/"+encodeURIComponent(sid)+"/voice/latest?stream=true",{method:"POST",timeoutMs:120000});if(response.headers.get("Content-Type")?.includes("application/x-ndjson")&&response.body){if(await playCloneStream(response,run,label,setSpeaking))return;deviceVoice();return}const blob=await response.blob();if(run!==speechRun)return;customURL=URL.createObjectURL(blob);source=customURL;mode="dynamic English reply"}catch(e){if(label)label.textContent="Dynamic clone unavailable, using device voice"}
  }
  if(run!==speechRun)return;
  if(!source||!("Audio" in window)){deviceVoice();return}

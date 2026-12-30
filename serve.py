@@ -4,7 +4,7 @@ import requests
 from pathlib import Path
 from typing import Optional,Literal
 from fastapi import FastAPI, HTTPException, Header, Depends, Request
-from fastapi.responses import Response, FileResponse
+from fastapi.responses import Response, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from speech_input import VoskAdapter
@@ -224,7 +224,7 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
             path=Path(tmp)/"prompt.wav";voice.speak(text,body.language,path)
             return Response(path.read_bytes(),media_type="audio/wav",headers={"Cache-Control":"no-store"})
     @app.post("/v1/conversation/{sid}/voice/latest",dependencies=protected)
-    def clone_latest(sid:str):
+    def clone_latest(sid:str,stream:bool=False):
         nonlocal dynamic_voice_count
         if not clone_available():raise HTTPException(503,"Dynamic clone service is not configured")
         with lock:
@@ -239,7 +239,19 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
             if dynamic_voice_count>=5:raise HTTPException(429,"Workspace voice synthesis budget reached")
             dynamic_voice_count+=1;meta["voice_generated"].add(index)
         try:
-            r=requests.post(os.environ["SHIFTRELAY_VOICE_SERVICE_URL"]+"/synthesize",headers={"Authorization":"Bearer "+os.environ["SHIFTRELAY_VOICE_SERVICE_TOKEN"]},json={"text":text},timeout=110)
+            base=os.environ["SHIFTRELAY_VOICE_SERVICE_URL"];headers={"Authorization":"Bearer "+os.environ["SHIFTRELAY_VOICE_SERVICE_TOKEN"]}
+            if stream:
+                r=requests.post(base+"/synthesize-stream",headers=headers,json={"text":text},timeout=(15,110),stream=True)
+                if r.ok and r.headers.get("Content-Type","").startswith("application/x-ndjson"):
+                    def lines():
+                        try:
+                            for line in r.iter_lines(chunk_size=256):
+                                if line and len(line)<=250000:yield line+b"\n"
+                        except requests.RequestException:yield b'{"type":"error"}\n'
+                        finally:r.close()
+                    return StreamingResponse(lines(),media_type="application/x-ndjson",headers={"Cache-Control":"no-store","X-Voice-Source":"ai-cloned-live-stream","X-Accel-Buffering":"no"})
+                r.close()
+            r=requests.post(base+"/synthesize",headers=headers,json={"text":text},timeout=110)
             if not r.ok or not r.headers.get("Content-Type","").startswith("audio/wav") or not r.content.startswith(b"RIFF") or len(r.content)>1200000:raise HTTPException(502,"Dynamic voice temporarily unavailable")
             return Response(r.content,media_type="audio/wav",headers={"Cache-Control":"no-store","X-Voice-Source":"ai-cloned-live"})
         except requests.RequestException:raise HTTPException(502,"Dynamic voice server timed out")

@@ -3,7 +3,7 @@ The reference is the previously published AI-synthesized approved voice clip, no
 """
 import os
 os.environ.setdefault('MALLOC_ARENA_MAX','1');os.environ.setdefault('OMP_NUM_THREADS','1')
-import hmac,json,io,re,threading,time,wave,ctypes,resource
+import hmac,json,io,re,threading,time,wave,ctypes,resource,base64
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
 from functools import lru_cache
@@ -30,18 +30,23 @@ def phrases(text,limit=23):
  if curr:acc.append(curr)
  return acc
 
-def synthesize(text):
+def wave_bytes(samples,sr):
+ pcm=(np.clip(samples,-.97,.97)*32767).astype('<i2');f=io.BytesIO()
+ with wave.open(f,'wb') as w:w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes(pcm.tobytes())
+ return f.getvalue()
+def synthesize_parts(text):
  tts,ref,rate=runtime();conf=sherpa_onnx.GenerationConfig();conf.reference_audio=ref;conf.reference_sample_rate=rate;conf.reference_text=REFERENCE_TEXT;conf.num_steps=2;conf.extra['min_char_in_sentence']='10'
- out=[];sr=24000
  for phrase in phrases(text):
   a=tts.generate(phrase,conf);sr=a.sample_rate
   if not len(a.samples):raise RuntimeError('Speech synthesis failed')
-  out.append(np.asarray(a.samples,dtype='float32'));out.append(np.zeros(int(sr*.045),dtype='float32'))
+  samples=np.asarray(a.samples,dtype='float32');yield samples,sr
+  del a,samples
   try:ctypes.CDLL('libc.so.6').malloc_trim(0)
   except OSError:pass
- samples=np.concatenate(out);pcm=(np.clip(samples,-.97,.97)*32767).astype('<i2');f=io.BytesIO()
- with wave.open(f,'wb') as w:w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes(pcm.tobytes())
- return f.getvalue()
+def synthesize(text):
+ out=[];sr=24000
+ for samples,sr in synthesize_parts(text):out.extend((samples,np.zeros(int(sr*.045),dtype='float32')))
+ return wave_bytes(np.concatenate(out),sr)
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*a):pass
  def respond(self,status,body,kind='application/json'):
@@ -51,7 +56,7 @@ class Handler(BaseHTTPRequestHandler):
   self.respond(200,json.dumps({'status':'ok','reference':'AI-generated approved voice','model':'zipvoice-int8','configured':bool(TOKEN),'loaded':bool(runtime.cache_info().currsize)}).encode())
  def do_POST(self):
   global count
-  if self.path!='/synthesize':return self.respond(404,b'{}')
+  if self.path not in ('/synthesize','/synthesize-stream'):return self.respond(404,b'{}')
   if not TOKEN or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+TOKEN):return self.respond(401,b'{}')
   try:
    n=int(self.headers.get('Content-Length','0'));assert 0<n<=1600;d=json.loads(self.rfile.read(n));text=d['text'];assert isinstance(text,str) and 0<len(text)<=165 and re.fullmatch(r'[\x20-\x7E]+',text)
@@ -59,7 +64,21 @@ class Handler(BaseHTTPRequestHandler):
   if not guard.acquire(blocking=False):return self.respond(429,b'{"detail":"Voice service busy"}')
   try:
    if count>=50:return self.respond(429,b'{"detail":"Voice quota exhausted"}')
-   count+=1;start=time.monotonic();audio=synthesize(text);print('Voice generated',round(time.monotonic()-start,2),'seconds; RSS MiB',round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,1),flush=True);return self.respond(200,audio,'audio/wav')
+   count+=1;start=time.monotonic()
+   if self.path=='/synthesize-stream':
+    self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.send_header('Cache-Control','no-store');self.send_header('X-Accel-Buffering','no');self.end_headers()
+    try:
+     for i,(samples,sr) in enumerate(synthesize_parts(text)):
+      data=wave_bytes(samples,sr);line=json.dumps({'type':'audio','index':i,'wav':base64.b64encode(data).decode()}).encode()+b'\n';self.wfile.write(line);self.wfile.flush()
+      if i==0:print('First streamed voice segment',round(time.monotonic()-start,2),'seconds',flush=True)
+     self.wfile.write(b'{"type":"done"}\n');self.wfile.flush();print('Voice stream complete',round(time.monotonic()-start,2),'seconds',flush=True)
+    except (BrokenPipeError,ConnectionResetError):pass
+    except Exception as e:
+     print('Stream failed',type(e).__name__,flush=True)
+     try:self.wfile.write(b'{"type":"error"}\n');self.wfile.flush()
+     except OSError:pass
+    return
+   audio=synthesize(text);print('Voice generated',round(time.monotonic()-start,2),'seconds; RSS MiB',round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,1),flush=True);return self.respond(200,audio,'audio/wav')
   except Exception as e:print('Synthesis failed',type(e).__name__,flush=True);return self.respond(503,b'{"detail":"Voice synthesis unavailable"}')
   finally:guard.release()
 if __name__=='__main__':
