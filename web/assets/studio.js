@@ -6,8 +6,14 @@ let ctx={publicMode:false,base:"",key:"",connected:false,health:{},agent:null,in
 let toastTimer,recognition;
 function toast(message,bad=false){const n=$("toast");n.textContent=message;n.className="toast show"+(bad?" error":"");clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.className="toast",4000)}
 function status(ok,msg){ctx.connected=ok;$("connection-badge").className="status-pill"+(ok?"":" offline");$("connection-badge").replaceChildren(el("i"),document.createTextNode(ok?" Connected":" Offline"));$("connection").textContent=msg;$("connection-panel").classList.toggle("hidden",ok)}
-function setView(view){if(!titles[view])return;ctx.view=view;document.querySelectorAll(".view").forEach(n=>n.classList.toggle("active",n.id==="view-"+view));document.querySelectorAll(".nav").forEach(n=>n.classList.toggle("active",n.dataset.view===view));$("page-title").textContent=titles[view];$("sidebar").classList.remove("open");if(view==="integrations"&&ctx.connected)loadIntegrations().catch(showError);if(view==="knowledge"&&ctx.connected)loadKnowledge().catch(showError);if(view==="calls"&&ctx.connected)loadCalls().catch(showError);window.scrollTo({top:0,behavior:"instant"})}
-document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>setView(b.dataset.view));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>setView(b.dataset.go));$("menu").onclick=()=>$("sidebar").classList.toggle("open");
+function setView(view){if(!titles[view])return;ctx.view=view;document.querySelectorAll(".view").forEach(n=>n.classList.toggle("active",n.id==="view-"+view));document.querySelectorAll(".nav").forEach(n=>n.classList.toggle("active",n.dataset.view===view));$("page-title").textContent=titles[view];closeDrawer();if(view==="integrations"&&ctx.connected)loadIntegrations().catch(showError);if(view==="knowledge"&&ctx.connected)loadKnowledge().catch(showError);if(view==="calls"&&ctx.connected)loadCalls().catch(showError);window.scrollTo({top:0,behavior:"instant"})}
+document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>setView(b.dataset.view));document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>setView(b.dataset.go));const navMedia=window.matchMedia("(max-width: 1100px)");
+function syncNav(){const open=navMedia.matches?$("sidebar").classList.contains("open"):!$("app-shell").classList.contains("sidebar-collapsed");$("menu").setAttribute("aria-expanded",String(open));$("drawer-scrim").hidden=!(navMedia.matches&&open)}
+function closeDrawer(){if(navMedia.matches)$("sidebar").classList.remove("open");syncNav()}
+$("menu").onclick=()=>{if(navMedia.matches)$("sidebar").classList.toggle("open");else $("app-shell").classList.toggle("sidebar-collapsed");syncNav()};
+$("drawer-close").onclick=closeDrawer;$("drawer-scrim").onclick=closeDrawer;
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&navMedia.matches&&$("sidebar").classList.contains("open")){closeDrawer();$("menu").focus()}});
+navMedia.addEventListener("change",()=>{$("sidebar").classList.remove("open");syncNav()});syncNav();
 function expiredSandbox(e){return ctx.publicMode&&/expired or unknown sandbox/i.test(String(e?.message||e))}
 function showError(e){toast(expiredSandbox(e)?"This temporary workspace expired. Press Refresh to open a fresh one.":String(e.message||e),true)}
 async function request(path,options={}){
