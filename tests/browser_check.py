@@ -23,6 +23,10 @@ def main():
         page.screenshot(path=str(ROOT/"results/studio-agent.png"),full_page=True)
         page.locator('[data-view="playground"]').click()
         assert page.locator('#view-playground .voice-engine-note a').get_attribute('href') == 'https://shramii-shiftrelay-voice-engine.onrender.com/health'
+        assert not page.locator('#phone-code').is_visible()
+        page.locator('.phone-advanced summary').click()
+        assert page.locator('#phone-code').is_visible()
+        page.locator('.phone-advanced summary').click()
         page.locator('[data-view="cloning"]').click()
         assert page.locator('#view-cloning').is_visible()
         assert 'sherpa-onnx-zipvoice-distill-int8-zh-en-emilia' in page.locator('#view-cloning').inner_text()
