@@ -1,0 +1,6 @@
+[
+ {"id":"FAQ-01","keywords":["visit fee","inspection fee","diagnostic fee","जांच शुल्क","विजिट फीस"],"answer":"The mock diagnostic visit fee is ₹199. Parts and repair charges are not included."},
+ {"id":"FAQ-02","keywords":["payment method","payment options","upi","cash","भुगतान"],"answer":"The mock service accepts UPI or cash after the visit."},
+ {"id":"FAQ-03","keywords":["warranty","गारंटी","वारंटी"],"answer":"The mock workmanship warranty is 30 days; replacement parts follow their own warranty."},
+ {"id":"FAQ-04","keywords":["visit duration","how long","कितना समय"],"answer":"A diagnostic visit usually takes 30–60 minutes. Repair time depends on the appliance."}
+]

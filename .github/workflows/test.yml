@@ -1,0 +1,53 @@
+name: LangGraph and real database integration
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: demo
+          POSTGRES_PASSWORD: demo_only
+          POSTGRES_DB: voice_agent
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U demo -d voice_agent"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ping:1}).ok'"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-lock.txt
+      - run: python -m pytest -q
+      - name: Real PostgreSQL and MongoDB
+        env:
+          POSTGRES_DSN: postgresql://demo:demo_only@localhost:5432/voice_agent
+          MONGODB_URI: mongodb://localhost:27017
+        run: |
+          python agent.py
+          python -c 'import json; p=json.load(open("results/demo.json")); assert p["mode"]["postgresql"]=="real" and p["mode"]["mongodb"]=="real"; assert len(p["dispatch_ready"])==3 and len(p["human_logs"])==8'
+      - run: python trace_demo.py
+        env:
+          LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+          LANGSMITH_TRACING: ${{ secrets.LANGSMITH_API_KEY != '' }}
+          LANGSMITH_PROJECT: shramii-voice-agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-demo-output
+          path: |
+            results/demo.json
+            results/trace_successful.json
+            results/trace_failed.json

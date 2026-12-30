@@ -1,0 +1,263 @@
+"""Text-simulated repair dispatch; all data is fictional."""
+import json, os, re, sqlite3
+from contextlib import contextmanager
+from datetime import date, timedelta, datetime, timezone
+from pathlib import Path
+from typing import TypedDict, Literal, Optional
+from pydantic import BaseModel, Field
+from langgraph.graph import StateGraph, START, END
+from langchain_core.documents import Document
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnableLambda
+from langsmith import traceable
+import mongomock
+from pymongo import MongoClient
+import psycopg
+ROOT = Path(__file__).parent
+SLOTS = ("09:00","11:00","14:00","16:00")
+TOMORROW = (date.today()+timedelta(days=1)).isoformat()
+FAQ = json.loads((ROOT/"data/faq.json").read_text())
+class Details(BaseModel):
+    problem: Optional[str] = None
+    landmark: Optional[str] = None
+    preferred_slot: Optional[Literal["09:00","11:00","14:00","16:00"]] = None
+    urgent: bool = False
+    unavailable: bool = False
+    opt_out: bool = False
+    ambiguous: bool = False
+    question: Optional[str] = None
+    language: Literal["hi","en"] = "en"
+class State(TypedDict, total=False):
+    visit_id: str
+    choice: Optional[str]
+    detail: str
+    language: str
+    event_id: str
+    response: str
+    decision: str
+    reason: str
+    log: list[dict]
+    extracted: dict
+    faq_id: Optional[str]
+    faq_answer: Optional[str]
+    result: dict
+    replacement: Optional[str]
+def now(): return datetime.now(timezone.utc).isoformat()
+def retrieve(q):
+    q=q.lower()
+    # Deliberate precision-first lexical RAG, no unsupported price guesses.
+    hits=[(sum(k in q for k in e["keywords"]),e) for e in FAQ]
+    hits.sort(key=lambda x:x[0],reverse=True)
+    return Document(page_content=hits[0][1]["answer"],metadata={"id":hits[0][1]["id"]}) if hits[0][0]>0 else None
+retriever = RunnableLambda(retrieve)
+def fallback(text):
+    t=text.lower()
+    problem=None; landmark=None; slot=None
+    for pattern,name in [(r"burning smell|जलने की बदबू|धुआं|smoke","Burning smell / smoke"),(r"fridge|refrigerator|फ्रिज","Refrigerator problem"),(r"washing machine|washer|वॉशिंग मशीन","Washing machine problem"),(r"(?<![a-z])ac(?![a-z])|एसी","AC problem"),(r"microwave|माइक्रोवेव","Microwave problem")]:
+        if re.search(pattern,t):problem=re.split(r"[,;.!]",text)[0].strip()[:240];break
+    m=re.search(r"(?:landmark\s*[:=-]?|near|पास|के सामने)\s*([^,;.!]+)",text,re.I)
+    if m: landmark=m.group(1).strip()
+    for s,patterns in {"09:00":[r"\b09:00\b",r"\b9\s*am\b",r"सुबह 9"],"11:00":[r"\b11:00\b",r"\b11\s*am\b",r"सुबह 11"],"14:00":[r"\b14:00\b",r"\b2\s*pm\b",r"दोपहर 2"],"16:00":[r"\b16:00\b",r"\b4\s*pm\b",r"शाम 4"]}.items():
+        if any(re.search(x,t) for x in patterns):slot=s;break
+    urgent=bool(re.search(r"burning smell|smoke|spark|fire|जलने|धुआं|चिंगारी",t))
+    unavailable=bool(re.search(r"will not be home|won.t be home|not home|घर पर नहीं|घर नहीं",t))
+    opt=bool(re.search(r"do not call|don.t call|stop calling|फोन मत|कॉल मत",t))
+    ambiguous=bool(re.search(r"maybe|sometime|after lunch|शायद|कभी भी|पता नहीं",t))
+    question=text if ("?" in text or "how much" in t or "कितना खर्च" in t or "price" in t) else None
+    return Details(problem=problem,landmark=landmark,preferred_slot=slot,urgent=urgent,unavailable=unavailable,opt_out=opt,ambiguous=ambiguous,question=question,language="hi" if re.search(r"[\u0900-\u097f]",text) else "en")
+PROMPT=ChatPromptTemplate.from_messages([("system","Extract only explicitly stated repair details. Do not invent landmark, slot, problem, or intent. Recognize Hindi and English, opt-out, urgency, unavailability and ambiguity. Use null for missing facts. Slots: 09:00,11:00,14:00,16:00 only."),("human","{text}")])
+@traceable(name="structured_detail_extraction")
+def extract(text):
+    baseline=fallback(text)
+    if not os.getenv("GROQ_API_KEY"):
+        return RunnableLambda(fallback).invoke(text), "deterministic_offline"
+    try:
+        from langchain_groq import ChatGroq
+        model=ChatGroq(model=os.getenv("GROQ_MODEL","llama-3.1-8b-instant"),temperature=0,max_retries=1)
+        d=(PROMPT|model.with_structured_output(Details)).invoke({"text":text})
+        # Never let a model override safety flags; require explicit slot evidence.
+        d.urgent |= baseline.urgent;d.unavailable |= baseline.unavailable;d.opt_out |= baseline.opt_out;d.ambiguous |= baseline.ambiguous
+        d.preferred_slot=baseline.preferred_slot
+        if not baseline.landmark:d.landmark=None
+        if baseline.question:d.question=baseline.question
+        return d,"langchain_groq"
+    except Exception:
+        return baseline,"model_error_offline_fallback"
+class Store:
+    def __init__(self, pg=None, mongo=None):
+        self.pg=bool(pg)
+        self.in_tx=False
+        self.conn=psycopg.connect(pg,autocommit=True) if pg else sqlite3.connect(":memory:")
+        if not pg:self.conn.execute("PRAGMA foreign_keys=ON")
+        self.mongo=(MongoClient(mongo,serverSelectionTimeoutMS=4000) if mongo else mongomock.MongoClient())["shramii_demo"]["decision_logs"]
+        if mongo:self.mongo.database.client.admin.command("ping")
+        for s in (ROOT/"schema.sql").read_text().split(";"):
+            if s.strip():self.q(s)
+        self.mongo.create_index("event_id",unique=True)
+    def q(self,sql,args=()):
+        if self.pg:sql=sql.replace("?","%s")
+        c=self.conn.execute(sql,args)
+        if c.description:return c.fetchall()
+        if not self.pg and not self.in_tx:self.conn.commit()
+        return []
+    @contextmanager
+    def transaction(self):
+        if self.pg:
+            with self.conn.transaction():
+                # Small demo serializes schedule writes; production should use per-slot locks.
+                self.q("LOCK TABLE final_schedule, waiting_list, call_responses IN SHARE ROW EXCLUSIVE MODE")
+                yield
+        else:
+            self.conn.execute("BEGIN IMMEDIATE");self.in_tx=True
+            try:
+                yield
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback();raise
+            finally:self.in_tx=False
+    def flush_outbox(self):
+        for event_id,payload in self.q("SELECT event_id,payload FROM audit_outbox WHERE delivered=0"):
+            doc=json.loads(payload)
+            # Upsert allows safe retry after MongoDB or network failure.
+            self.mongo.replace_one({"event_id":event_id},doc,upsert=True)
+            self.q("UPDATE audit_outbox SET delivered=1 WHERE event_id=?",(event_id,))
+    def seed(self):
+        if self.q("SELECT id FROM customers"):raise RuntimeError("Use a fresh isolated database/schema for this demo")
+        for i in range(1,15):self.q("INSERT INTO customers(id,name,lang) VALUES(?,?,?)",(f"C{i:02}",f"Mock Customer {i:02}","hi" if i%2==0 else "en"))
+        for i in range(1,4):self.q("INSERT INTO technicians VALUES(?,?)",(f"T{i}",f"Technician {i}"))
+        assignments=[(f"T{i//4+1}",SLOTS[i%4]) for i in range(10)]
+        for i,(tech,slot) in enumerate(assignments,1):
+            v=f"V{i:02}";self.q("INSERT INTO visits VALUES(?,?,?,?,?,?)",(v,f"C{i:02}",TOMORROW,tech,slot,"booked"));self.q("INSERT INTO final_schedule VALUES(?,?,?,?,?)",(v,tech,TOMORROW,slot,"pending_confirmation"))
+        for i in range(11,15):self.q("INSERT INTO waiting_list VALUES(?,?,?,?,?)",(f"C{i:02}",i-10,"any",1,"waiting"))
+    def current(self,v):
+        return self.q("SELECT customer_id,technician_id,slot FROM visits WHERE id=?",(v,))[0]
+    def status(self,v,s):
+        self.q("UPDATE visits SET status=? WHERE id=?",(s,v));self.q("UPDATE final_schedule SET status=? WHERE visit_id=?",(s,v))
+    def release(self,v,status):
+        c,t,s=self.current(v)
+        # In production this is in a DB transaction; unique slot constraint is authoritative.
+        self.q("UPDATE visits SET status=? WHERE id=?",(status,v));self.q("DELETE FROM final_schedule WHERE visit_id=?",(v,))
+        wait=self.q("SELECT customer_id FROM waiting_list WHERE status='waiting' AND accepted=1 AND (preferred_slot='any' OR preferred_slot=?) ORDER BY priority LIMIT 1",(s,))
+        if not wait:return None
+        w=wait[0][0];replacement="W"+w[1:]
+        self.q("INSERT INTO visits VALUES(?,?,?,?,?,?)",(replacement,w,TOMORROW,t,s,"waitlist_confirmed"))
+        self.q("INSERT INTO final_schedule VALUES(?,?,?,?,?)",(replacement,t,TOMORROW,s,"waitlist_confirmed"))
+        self.q("UPDATE waiting_list SET status='allocated' WHERE customer_id=?",(w,))
+        return replacement
+    def schedule(self):
+        return [dict(zip(("technician_id","date","slot","visit_id","status"),r)) for r in self.q("SELECT technician_id,visit_date,slot,visit_id,status FROM final_schedule ORDER BY technician_id,slot")]
+    def persist(self,st):
+        self.q("INSERT INTO call_responses VALUES(?,?,?,?,?,?)",(st["event_id"],st["visit_id"],str(st.get("choice")),st.get("detail",""),st["decision"],now()))
+        doc={"event_id":st["event_id"],"visit_id":st["visit_id"],"transcript":[{"speaker":"agent","text":"Press 1 to confirm tomorrow, 2 to cancel, 3 to reschedule."},{"speaker":"customer","text":str(st.get("choice"))},{"speaker":"agent","text":st.get("response","")},{"speaker":"customer","text":st.get("detail","")}],"extracted":st.get("extracted"),"decision":st["decision"],"reason":st["reason"],"faq_id":st.get("faq_id"),"faq_answer":st.get("faq_answer"),"requires_human":st["decision"].startswith("human"),"decision_log":st.get("log",[]),"replacement":st.get("replacement"),"timestamp":now()}
+        self.q("INSERT INTO audit_outbox(event_id,payload) VALUES(?,?)",(st["event_id"],json.dumps(doc,ensure_ascii=False)))
+        return doc
+def event(state,node,**fields):
+    return state.get("log",[])+[{"node":node,"at":now(),**fields}]
+def make_graph(db):
+    @traceable(name="calling_agent")
+    def calling(st):
+        choice=str(st.get("choice") or "").strip()
+        customer=db.current(st["visit_id"])[0]
+        if db.q("SELECT do_not_call FROM customers WHERE id=?",(customer,))[0][0]:
+            dec,reply="human_opt_out","Do-not-call flag active. No outbound call."
+        elif re.search(r"do not call|don.t call|stop calling|फोन मत|कॉल मत",choice,re.I):
+            db.q("UPDATE customers SET do_not_call=1 WHERE id=?",(customer,));dec,reply="human_opt_out","Opt-out recorded. No further calls; send booking to human."
+        elif not choice:dec,reply="human_no_answer","No answer; log and request manual review, no visit confirmation."
+        elif choice=="2":dec,reply="cancel","Visit cancelled. Thank you."
+        elif choice in ("1","3"):dec,reply="collect","Please describe appliance problem, address landmark and exact preferred time slot."
+        else:dec,reply="human_invalid_key","Invalid selection. Press 1, 2 or 3; simulated retry exhausted."
+        return {"decision":dec,"response":reply,"log":event(st,"calling",choice=choice,decision=dec)}
+    @traceable(name="detail_agent")
+    def detail(st):
+        d,mode=extract(st.get("detail",""))
+        f=retriever.invoke(d.question) if d.question else None
+        return {"extracted":d.model_dump(),"faq_id":f.metadata["id"] if f else None,"faq_answer":f.page_content if f else ("I do not have an exact answer; I will ask a human." if d.question else None),"log":event(st,"detail",mode=mode)}
+    @traceable(name="decision_agent")
+    def decision(st):
+        v=st["visit_id"]; d=Details.model_validate(st.get("extracted") or {}); dec=st["decision"]; repl=None
+        if dec=="cancel":
+            repl=db.release(v,"cancelled"); reason="Customer explicitly cancelled; eligible waiting-list customer accepted freed slot."
+        elif dec.startswith("human"):
+            db.status(v,"human_review");reason=st["response"]
+        elif d.opt_out:
+            db.q("UPDATE customers SET do_not_call=1 WHERE id=?",(db.current(v)[0],));db.status(v,"human_review");dec="human_opt_out";reason="Suppressed future calls; existing booking requires manual review."
+        elif d.urgent:
+            dec="human_urgent";db.status(v,"human_review");reason="Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified."
+        elif d.unavailable:
+            dec="human_unavailable";repl=db.release(v,"postponed");reason="Customer explicitly will not be home; release slot and arrange new visit manually."
+        elif d.question and not st.get("faq_id"):
+            dec="human_unknown_question";db.status(v,"human_review");reason="No grounded exact answer in FAQ; no fabricated quote."
+        elif d.ambiguous or not (d.problem and d.landmark and d.preferred_slot):
+            dec="human_unclear";db.status(v,"human_review");reason="Missing or ambiguous details; do not invent or dispatch."
+        else:
+            _,tech,old=db.current(v)
+            if d.preferred_slot!=old:
+                available=[(t,) for (t,) in db.q("SELECT id FROM technicians ORDER BY id") if not db.q("SELECT 1 FROM final_schedule WHERE technician_id=? AND visit_date=? AND slot=?",(t,TOMORROW,d.preferred_slot))]
+                if not available:
+                    dec="human_slot_full";db.status(v,"human_review");reason="Requested time full; keep current reservation pending human alternatives."
+                else:
+                    new=available[0][0]
+                    db.q("UPDATE final_schedule SET technician_id=?,slot=?,status='confirmed' WHERE visit_id=?",(new,d.preferred_slot,v))
+                    db.q("UPDATE visits SET technician_id=?,slot=?,status='confirmed' WHERE id=?",(new,d.preferred_slot,v))
+                    # Rescheduling frees old slot; fill after successfully reserving new.
+                    wait=db.q("SELECT customer_id FROM waiting_list WHERE status='waiting' AND accepted=1 AND (preferred_slot='any' OR preferred_slot=?) ORDER BY priority LIMIT 1",(old,))
+                    if wait:
+                        w=wait[0][0];repl="W"+w[1:]
+                        db.q("INSERT INTO visits VALUES(?,?,?,?,?,?)",(repl,w,TOMORROW,tech,old,"waitlist_confirmed"))
+                        db.q("INSERT INTO final_schedule VALUES(?,?,?,?,?)",(repl,tech,TOMORROW,old,"waitlist_confirmed"));db.q("UPDATE waiting_list SET status='allocated' WHERE customer_id=?",(w,))
+                    dec="confirmed_rescheduled";reason="Explicit requested slot available; rebooked and retained unique constraint."
+            else:
+                db.status(v,"confirmed");dec="confirmed";reason="Customer confirmed and supplied all required details."
+        return {"decision":dec,"reason":reason,"replacement":repl,"log":event(st,"decision",decision=dec,reason=reason)}
+    @traceable(name="human_handoff")
+    def handoff(st):
+        return {"log":event(st,"human_handoff",reason=st["reason"])}
+    def persist(st):
+        db.persist(st)
+        return {"result":{"visit_id":st["visit_id"],"decision":st["decision"],"reason":st["reason"],"replacement":st.get("replacement")}}
+    g=StateGraph(State)
+    for name,fn in [("calling",calling),("detail",detail),("decision",decision),("human_handoff",handoff),("persist",persist)]:g.add_node(name,fn)
+    g.add_edge(START,"calling")
+    g.add_conditional_edges("calling",lambda s:"detail" if s["decision"]=="collect" else "decision",{"detail":"detail","decision":"decision"})
+    g.add_edge("detail","decision")
+    g.add_conditional_edges("decision",lambda s:"human_handoff" if s["decision"].startswith("human") else "persist",{"human_handoff":"human_handoff","persist":"persist"})
+    g.add_edge("human_handoff","persist");g.add_edge("persist",END)
+    return g.compile()
+CASES=[
+("1","7","","V01","human_invalid_key"),
+("2",None,"","V02","human_no_answer"),
+("3","1","Actually, I will not be home","V03","human_unavailable"),
+("4","1","Come sometime after lunch, maybe","V04","human_unclear"),
+("5","3","Fridge not cooling, landmark: Clock Tower, 11:00","V05","human_slot_full"),
+("6","1","There is a burning smell from the washing machine.","V06","human_urgent"),
+("7","1","How much will the repair cost?","V07","human_unknown_question"),
+("8","1","Do not call me again","V08","human_opt_out"),
+("9","1","फ्रिज खराब है, पास Clock Tower, सुबह 9","V09","confirmed"),
+("10","2","","V10","cancel"),
+]
+@traceable(name="run_repair_case")
+def run_case(g,case,db):
+    i,choice,detail,v,expected=case;event_id="event-"+i
+    with db.transaction():
+        previous=db.q("SELECT visit_id,raw_choice,raw_details FROM call_responses WHERE event_id=?",(event_id,))
+        if previous:
+            if tuple(previous[0])!=(v,str(choice),detail):raise ValueError("Idempotency key reused for different input")
+            doc=json.loads(db.q("SELECT payload FROM audit_outbox WHERE event_id=?",(event_id,))[0][0])
+            state={"result":{k:doc.get(k) for k in ("visit_id","decision","reason","replacement")},"extracted":doc.get("extracted"),"faq_answer":doc.get("faq_answer"),"replayed":True}
+        else:
+            state=g.invoke({"event_id":event_id,"visit_id":v,"choice":choice,"detail":detail,"log":[]},config={"run_name":"case-"+i,"metadata":{"case":i,"expected":expected}})
+    db.flush_outbox()
+    return state
+def main():
+    db=Store(os.getenv("POSTGRES_DSN"),os.getenv("MONGODB_URI"));db.seed();g=make_graph(db)
+    out=[]
+    for c in CASES:
+        st=run_case(g,c,db);result=st["result"];result.update(case=c[0],expected=c[4],passed=result["decision"]==c[4],details=st.get("extracted"),faq_answer=st.get("faq_answer"));out.append(result);print(f"Case {c[0]}: {result['decision']} | {result['reason']} | {'PASS' if result['passed'] else 'FAIL'}")
+    logs=list(db.mongo.find({"requires_human":True},{"_id":0}))
+    export={"mode":{"postgresql":"real" if db.pg else "SQLite schema simulation","mongodb":"real" if os.getenv("MONGODB_URI") else "mongomock","langsmith":"configured" if os.getenv("LANGSMITH_API_KEY") else "local decision logs (not LangSmith traces)"},"cases":out,"schedule":db.schedule(),"dispatch_ready":[x for x in db.schedule() if x["status"] in ("confirmed","waitlist_confirmed")],"human_logs":logs,"all_logs":list(db.mongo.find({},{"_id":0}))}
+    (ROOT/"results").mkdir(exist_ok=True);(ROOT/"results/demo.json").write_text(json.dumps(export,ensure_ascii=False,indent=2))
+    (ROOT/"docs/graph.mmd").write_text(g.get_graph().draw_mermaid())
+    assert all(x["passed"] for x in out)
+    print("All",len(out),"scenario expectations passed; human cases",len(logs))
+    for s in export["schedule"]:print(s)
+if __name__=="__main__":main()

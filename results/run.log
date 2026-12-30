@@ -1,0 +1,21 @@
+Case 1: human_invalid_key | Invalid selection. Press 1, 2 or 3; simulated retry exhausted. | PASS
+Case 2: human_no_answer | No answer; log and request manual review, no visit confirmation. | PASS
+Case 3: human_unavailable | Customer explicitly will not be home; release slot and arrange new visit manually. | PASS
+Case 4: human_unclear | Missing or ambiguous details; do not invent or dispatch. | PASS
+Case 5: human_slot_full | Requested time full; keep current reservation pending human alternatives. | PASS
+Case 6: human_urgent | Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified. | PASS
+Case 7: human_unknown_question | No grounded exact answer in FAQ; no fabricated quote. | PASS
+Case 8: human_opt_out | Suppressed future calls; existing booking requires manual review. | PASS
+Case 9: confirmed | Customer confirmed and supplied all required details. | PASS
+Case 10: cancel | Customer explicitly cancelled; eligible waiting-list customer accepted freed slot. | PASS
+All 10 scenario expectations passed; human cases 8
+{'technician_id': 'T1', 'date': '2026-12-31', 'slot': '09:00', 'visit_id': 'V01', 'status': 'human_review'}
+{'technician_id': 'T1', 'date': '2026-12-31', 'slot': '11:00', 'visit_id': 'V02', 'status': 'human_review'}
+{'technician_id': 'T1', 'date': '2026-12-31', 'slot': '14:00', 'visit_id': 'W11', 'status': 'waitlist_confirmed'}
+{'technician_id': 'T1', 'date': '2026-12-31', 'slot': '16:00', 'visit_id': 'V04', 'status': 'human_review'}
+{'technician_id': 'T2', 'date': '2026-12-31', 'slot': '09:00', 'visit_id': 'V05', 'status': 'human_review'}
+{'technician_id': 'T2', 'date': '2026-12-31', 'slot': '11:00', 'visit_id': 'V06', 'status': 'human_review'}
+{'technician_id': 'T2', 'date': '2026-12-31', 'slot': '14:00', 'visit_id': 'V07', 'status': 'human_review'}
+{'technician_id': 'T2', 'date': '2026-12-31', 'slot': '16:00', 'visit_id': 'V08', 'status': 'human_review'}
+{'technician_id': 'T3', 'date': '2026-12-31', 'slot': '09:00', 'visit_id': 'V09', 'status': 'confirmed'}
+{'technician_id': 'T3', 'date': '2026-12-31', 'slot': '11:00', 'visit_id': 'W12', 'status': 'waitlist_confirmed'}

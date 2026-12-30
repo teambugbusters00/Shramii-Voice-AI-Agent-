@@ -1,0 +1,150 @@
+{
+  "type": "successful",
+  "mode": "local LangChain callback capture, not a hosted LangSmith link",
+  "observed_error": null,
+  "runs": [
+    {
+      "id": "01a2c784-e5e9-7739-9a98-b9aaa5e0a90c",
+      "name": "fallback",
+      "start_time": "2026-12-30T15:15:05.322073Z",
+      "run_type": "chain",
+      "end_time": "2026-12-30T15:15:05.322678Z",
+      "extra": {
+        "metadata": {
+          "case": "success",
+          "expected": "confirmed",
+          "ls_integration": "langgraph",
+          "langgraph_step": 2,
+          "langgraph_node": "detail",
+          "langgraph_triggers": [
+            "branch:to:detail"
+          ],
+          "langgraph_path": [
+            "__pregel_pull",
+            "detail"
+          ],
+          "langgraph_checkpoint_ns": "detail:df5999f1-6896-3450-a338-a46a29ed11d9",
+          "checkpoint_ns": "detail:df5999f1-6896-3450-a338-a46a29ed11d9"
+        }
+      },
+      "events": [
+        {
+          "name": "start",
+          "time": "2026-12-30T15:15:05.322073Z"
+        },
+        {
+          "name": "end",
+          "time": "2026-12-30T15:15:05.322678Z"
+        }
+      ],
+      "inputs": {
+        "input": "Fridge not cooling, landmark: Clock Tower, 09:00"
+      },
+      "outputs": {
+        "output": {
+          "problem": "Fridge not cooling",
+          "landmark": "Clock Tower",
+          "preferred_slot": "09:00",
+          "urgent": false,
+          "unavailable": false,
+          "opt_out": false,
+          "ambiguous": false,
+          "language": "en"
+        }
+      },
+      "tags": [
+        "seq:step:1"
+      ],
+      "attachments": {},
+      "session_name": "default",
+      "dotted_order": "20261230T151505322073Z01a2c784-e5e9-7739-9a98-b9aaa5e0a90c",
+      "trace_id": "01a2c784-e5e9-7739-9a98-b9aaa5e0a90c",
+      "dangerously_allow_filesystem": false
+    },
+    {
+      "id": "01a2c784-e5c5-76e3-9cbf-c30bf3e31760",
+      "name": "case-success",
+      "start_time": "2026-12-30T15:15:05.304585Z",
+      "run_type": "chain",
+      "end_time": "2026-12-30T15:15:05.327254Z",
+      "extra": {
+        "metadata": {
+          "case": "success",
+          "expected": "confirmed",
+          "ls_integration": "langgraph"
+        }
+      },
+      "events": [
+        {
+          "name": "start",
+          "time": "2026-12-30T15:15:05.304585Z"
+        },
+        {
+          "name": "end",
+          "time": "2026-12-30T15:15:05.327254Z"
+        }
+      ],
+      "inputs": {
+        "event_id": "event-success",
+        "visit_id": "V01",
+        "choice": "1",
+        "detail": "Fridge not cooling, landmark: Clock Tower, 09:00",
+        "log": []
+      },
+      "outputs": {
+        "visit_id": "V01",
+        "choice": "1",
+        "detail": "Fridge not cooling, landmark: Clock Tower, 09:00",
+        "event_id": "event-success",
+        "response": "Please describe appliance problem, address landmark and exact preferred time slot.",
+        "decision": "confirmed",
+        "reason": "Customer confirmed and supplied all required details.",
+        "log": [
+          {
+            "node": "calling",
+            "at": "2026-12-30T15:15:05.315722+00:00",
+            "choice": "1",
+            "decision": "collect"
+          },
+          {
+            "node": "detail",
+            "at": "2026-12-30T15:15:05.322748+00:00",
+            "mode": "deterministic_offline"
+          },
+          {
+            "node": "decision",
+            "at": "2026-12-30T15:15:05.325074+00:00",
+            "decision": "confirmed",
+            "reason": "Customer confirmed and supplied all required details."
+          }
+        ],
+        "extracted": {
+          "problem": "Fridge not cooling",
+          "landmark": "Clock Tower",
+          "preferred_slot": "09:00",
+          "urgent": false,
+          "unavailable": false,
+          "opt_out": false,
+          "ambiguous": false,
+          "question": null,
+          "language": "en"
+        },
+        "faq_id": null,
+        "faq_answer": null,
+        "result": {
+          "visit_id": "V01",
+          "decision": "confirmed",
+          "reason": "Customer confirmed and supplied all required details.",
+          "replacement": null
+        },
+        "replacement": null
+      },
+      "tags": [],
+      "attachments": {},
+      "session_name": "default",
+      "dotted_order": "20261230T151505304585Z01a2c784-e5c5-76e3-9cbf-c30bf3e31760",
+      "trace_id": "01a2c784-e5c5-76e3-9cbf-c30bf3e31760",
+      "dangerously_allow_filesystem": false
+    }
+  ]
+}
