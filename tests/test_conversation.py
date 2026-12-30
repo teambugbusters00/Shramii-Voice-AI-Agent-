@@ -27,3 +27,14 @@ def test_offtopic_redirect_and_faq_return():
     s=Session("V02","t");assert s.turn("1")["action"]=="ask_details"
     r=s.turn("What is the inspection fee?");assert r["action"]=="faq_return_to_task" and r["faq_id"]=="FAQ-01"
     assert s.turn("Fridge not cooling, landmark: Clock Tower, 09:00")["action"]=="stop"
+
+
+def test_spoken_choice_paraphrases_and_punctuation():
+    from conversation_policy import explicit_choice
+    assert explicit_choice("One.")=="1"
+    assert explicit_choice("Yes, I would like to confirm my appointment.")=="1"
+    assert explicit_choice("Please reschedule my visit.")=="3"
+    assert explicit_choice("Please cancel my visit!")=="2"
+    assert explicit_choice("I do not want to cancel.") is None
+    assert explicit_choice("Confirm or cancel") is None
+    assert explicit_choice("How do I cancel?") is None

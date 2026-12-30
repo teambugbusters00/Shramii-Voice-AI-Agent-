@@ -9,6 +9,22 @@ FAQ=json.loads((Path(__file__).parent/"data/faq.json").read_text())
 def token_estimate(text:str)->int:
     # Conservative estimate for mixed Hindi/English, not provider usage.
     return math.ceil(len(text.encode("utf-8"))/3)
+def explicit_choice(text: str):
+    """Normalize spoken punctuation and clear natural-language booking intents, not guesses."""
+    t=re.sub(r"[.!?,;:।]+$","",text.lower().strip()).strip()
+    exact={"1":"1","one":"1","एक":"1","confirm":"1","yes":"1","हाँ":"1","हां":"1","2":"2","two":"2","दो":"2","cancel":"2","रद्द":"2","रद्द करें":"2","3":"3","three":"3","तीन":"3","reschedule":"3","समय बदलें":"3"}
+    if t in exact:return exact[t]
+    if re.search(r"\b(no|not|don.t|never|instead|or|maybe|if)\b|नहीं|मत",t):return None
+    # Explicit choice verbs only; reject mixed instructions.
+    hits=[]
+    for n,pat in (("1",r"\bconfirm\b|पुष्टि"),("2",r"\bcancel\b|रद्द"),("3",r"\breschedule\b|\bchange (?:the |my )?(?:time|slot|appointment)\b|समय बदल")):
+        if re.search(pat,t):hits.append(n)
+    if len(hits)!=1:return None
+    # Only direct requests or volunteered intention, not questions or quotations.
+    direct=bool(re.match(r"^(?:yes[ ,]+|okay[ ,]+|ok[ ,]+)?(?:please |i (?:want|would like|need) to |i.d like to |can you |could you |let.s )?(?:confirm|cancel|reschedule|change)\b",t))
+    if direct or re.match(r"^(?:हाँ[ ,]+|हां[ ,]+|कृपया )?(?:पुष्टि|रद्द|समय बदल)",t):return hits[0]
+    return None
+
 @dataclass
 class Session:
     visit_id:str
@@ -56,14 +72,15 @@ class Session:
         question=("?" in text or bool(re.search(r"(what|who|why|how|tell me)|क्या|क्यों|बताओ",t)))
         relevant=bool(re.search(r"repair|cost|price|how much|visit|appointment|technician|appliance|fridge|washing machine|time slot|मरम्मत|खर्च|कीमत|बुकिंग|विजिट|मशीन|फ्रिज|कितना",t))
         explicit_off_topic=bool(re.search(r"weather|cricket|joke|politics|capital of|football|programming|मौसम|चुटकुला|क्रिकेट",t))
-        if explicit_off_topic or (question and not relevant):
+        if explicit_off_topic or (question and not relevant and not (self.stage == "choice" and explicit_choice(text))):
             self.off_topic_turns+=1
             if self.off_topic_turns>self.OFF_TOPIC_REDIRECTS:return self._end("repeated_off_topic","1","")
             return {"action":"redirect","prompt":("मैं केवल मरम्मत विजिट की मदद कर सकती हूँ। " if self.language=="hi" else "I can help with the repair visit only. ")+return_prompt}
         if self.stage=="choice":
-            if t in ("2","two","दो","cancel","रद्द","रद्द करें"):return self._end("explicit_cancel","2","")
-            if t in ("1","one","एक","confirm","yes","हाँ","हां","3","three","तीन","reschedule","समय बदलें"):
-                self.choice="3" if t in ("3","three","तीन","reschedule","समय बदलें") else "1";self.stage="details"
+            choice=explicit_choice(text)
+            if choice=="2":return self._end("explicit_cancel","2","")
+            if choice in ("1","3"):
+                self.choice=choice;self.stage="details"
                 return {"action":"ask_details","prompt":("कृपया उपकरण की समस्या, पास का लैंडमार्क और पसंदीदा समय बताएं (09:00 / 11:00 / 14:00 / 16:00)।" if self.language=="hi" else "Describe appliance problem, a nearby landmark, and a preferred slot (09:00 / 11:00 / 14:00 / 16:00).")}
             self.bad_turns+=1
             if self.bad_turns>self.INVALID_RETRIES:return self._end("invalid_retry_exhausted",text[:100],"")
