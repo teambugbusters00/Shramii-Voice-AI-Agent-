@@ -1,0 +1,21 @@
+{
+  "source": "https://raw.githubusercontent.com/clinc/oos-eval/828f8093932c8fe6ca7936c3d2e52903b1c523de/data/data_full.json",
+  "source_sha256": "36923c3705a59e08fe9c3883d8bc2dd966ef93e22cb78ac41171782a698d56e0",
+  "scope": "CLINC150 crowdsourced English intent utterances, not repair customer calls or Hindi. Advisory predictions only; never authorize cancellation or dispatch.",
+  "train": 15000,
+  "validation": 3000,
+  "validation_oos": 100,
+  "test": 4500,
+  "test_oos": 1000,
+  "classes": 150,
+  "test_accuracy": 0.9053333333333333,
+  "test_macro_f1": 0.9043292305640883,
+  "abstention_threshold": 0.47499999999999987,
+  "validation_oos_false_accept": 0.07,
+  "test_in_scope_coverage": 0.7204444444444444,
+  "test_in_scope_accepted_precision": 0.9845774213448488,
+  "test_oos_false_accept": 0.045,
+  "related_intent_test_rows": 330,
+  "related_intent_top1_accuracy": 0.8757575757575757,
+  "elapsed_seconds": 21.113
+}

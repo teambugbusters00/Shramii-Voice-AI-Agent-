@@ -40,6 +40,7 @@ class State(TypedDict, total=False):
     extracted: dict
     faq_id: Optional[str]
     faq_answer: Optional[str]
+    intent_advisory: Optional[dict]
     result: dict
     replacement: Optional[str]
 def now(): return datetime.now(timezone.utc).isoformat()
@@ -152,7 +153,7 @@ class Store:
         return [dict(zip(("technician_id","date","slot","visit_id","status"),r)) for r in self.q("SELECT technician_id,visit_date,slot,visit_id,status FROM final_schedule ORDER BY technician_id,slot")]
     def persist(self,st):
         self.q("INSERT INTO call_responses VALUES(?,?,?,?,?,?)",(st["event_id"],st["visit_id"],str(st.get("choice")),st.get("detail",""),st["decision"],now()))
-        doc={"event_id":st["event_id"],"visit_id":st["visit_id"],"transcript":[{"speaker":"agent","text":"Press 1 to confirm tomorrow, 2 to cancel, 3 to reschedule."},{"speaker":"customer","text":str(st.get("choice"))},{"speaker":"agent","text":st.get("response","")},{"speaker":"customer","text":st.get("detail","")}],"extracted":st.get("extracted"),"decision":st["decision"],"reason":st["reason"],"faq_id":st.get("faq_id"),"faq_answer":st.get("faq_answer"),"requires_human":st["decision"].startswith("human"),"decision_log":st.get("log",[]),"replacement":st.get("replacement"),"timestamp":now()}
+        doc={"event_id":st["event_id"],"visit_id":st["visit_id"],"transcript":[{"speaker":"agent","text":"Press 1 to confirm tomorrow, 2 to cancel, 3 to reschedule."},{"speaker":"customer","text":str(st.get("choice"))},{"speaker":"agent","text":st.get("response","")},{"speaker":"customer","text":st.get("detail","")}],"extracted":st.get("extracted"),"intent_advisory":st.get("intent_advisory"),"decision":st["decision"],"reason":st["reason"],"faq_id":st.get("faq_id"),"faq_answer":st.get("faq_answer"),"requires_human":st["decision"].startswith("human"),"decision_log":st.get("log",[]),"replacement":st.get("replacement"),"timestamp":now()}
         self.q("INSERT INTO audit_outbox(event_id,payload) VALUES(?,?)",(st["event_id"],json.dumps(doc,ensure_ascii=False)))
         return doc
 def event(state,node,**fields):
@@ -177,7 +178,13 @@ def make_graph(db):
     def detail(st):
         d,mode=extract(st.get("detail",""))
         f=retriever.invoke(d.question) if d.question else None
-        return {"extracted":d.model_dump(),"faq_id":f.metadata["id"] if f else None,"faq_answer":f.page_content if f else ("I do not have an exact answer; I will ask a human." if d.question else None),"log":event(st,"detail",mode=mode)}
+        advisory=None
+        if os.getenv("INTENT_MODEL_PATH"):
+            try:
+                from train_intent import advisory_predict
+                advisory=advisory_predict(st.get("detail",""),os.environ["INTENT_MODEL_PATH"])
+            except Exception:advisory={"intent":"clarify_or_human","advisory_only":True,"status":"unavailable"}
+        return {"intent_advisory":advisory,"extracted":d.model_dump(),"faq_id":f.metadata["id"] if f else None,"faq_answer":f.page_content if f else ("I do not have an exact answer; I will ask a human." if d.question else None),"log":event(st,"detail",mode=mode)}
     @traceable(name="decision_agent")
     def decision(st):
         v=st["visit_id"]; d=Details.model_validate(st.get("extracted") or {}); dec=st["decision"]; repl=None

@@ -1,0 +1,23 @@
+{
+  "url": "https://shramii-shiftrelay-vijay.onrender.com",
+  "health": {
+    "status": "ok",
+    "mode": "isolated mock sandbox",
+    "public_mode": true,
+    "voice_enabled": false,
+    "transcription_enabled": false,
+    "voice_output": "browser system voice optional; verified Piper/Vosk local mode"
+  },
+  "root_http": 200,
+  "live_case_result": {
+    "visit_id": "V01",
+    "decision": "confirmed",
+    "reason": "Customer confirmed and supplied all required details.",
+    "replacement": null
+  },
+  "idempotency_replay": true,
+  "independent_sessions": true,
+  "cross_session_access_denied": true,
+  "safe_matching_zero_violations": true,
+  "scope": "Live Render free isolated mock-data application; hosted device TTS, offline Piper and Vosk local only."
+}

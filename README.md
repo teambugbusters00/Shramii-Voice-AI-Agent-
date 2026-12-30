@@ -72,3 +72,8 @@ Set `AGENT_API_TOKEN` (local secret) and start `python serve.py`. Open http://12
 
 ### Hosted evaluator mode
 `python render_start.py` serves public, isolated fictional-data sessions (bounded and expiring). It executes the same actual graph and coverage engine but never connects to production databases. System/browser TTS is optional; genuine local Piper/Vosk voice inference remains in the separately tested local mode. No real phone calls or private voice recordings. Session isolation regression added (12 total local tests passed).
+
+## Live reviewer console and intent training
+[Live application](https://shramii-shiftrelay-vijay.onrender.com) · [Verified live tests](results/live_host_check.json) · [Passed desktop/mobile Chromium and real DB CI](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52782993758). Public sessions are isolated mock data; system voice depends on device; genuine offline Piper/Vosk local mode is documented separately.
+
+New independent supervised [intent training](docs/intent-training.md): official CLINC150 crowdsourced English corpus, 15,000 training rows, 4,500 official held-out rows, 90.53% top-1, 90.43% macro F1, 98.46% accepted precision at 72.04% coverage, 4.50% OOS false acceptance. Test is general English NLU, not Shramii-specific phone-call accuracy. Optional local classifier is advisory only; scheduling remains deterministic. [Measured report](results/intent_metrics.json).
