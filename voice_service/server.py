@@ -1,0 +1,67 @@
+"""Isolated bounded voice synthesis service. Requires a server-held token.
+The reference is the previously published AI-synthesized approved voice clip, not raw audio.
+"""
+import os
+os.environ.setdefault('MALLOC_ARENA_MAX','1');os.environ.setdefault('OMP_NUM_THREADS','1')
+import hmac,json,io,re,threading,time,wave,ctypes,resource
+from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
+from pathlib import Path
+from functools import lru_cache
+import numpy as np,soundfile as sf,sherpa_onnx
+BASE=Path(__file__).resolve().parent;M=BASE/'models';MODEL=M/'sherpa-onnx-zipvoice-distill-int8-zh-en-emilia'
+TOKEN=os.environ.get('SHIFTRELAY_VOICE_SERVICE_TOKEN','');guard=threading.Lock();started=time.monotonic();count=0
+REF=BASE.parent/'web/assets/voice/confirmed.mp3'
+if not REF.exists():REF=BASE/'confirmed.mp3'
+REFERENCE_TEXT='Customer confirmed and supplied all required details.'
+@lru_cache(maxsize=1)
+def runtime():
+ cfg=sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(zipvoice=sherpa_onnx.OfflineTtsZipvoiceModelConfig(tokens=str(MODEL/'tokens.txt'),encoder=str(MODEL/'encoder.int8.onnx'),decoder=str(MODEL/'decoder.int8.onnx'),lexicon=str(MODEL/'lexicon.txt')+','+str(M/'lexicon-en-us.txt'),vocoder=str(M/'vocos_24khz.onnx')),debug=False,num_threads=1,provider='cpu'))
+ assert cfg.validate();tts=sherpa_onnx.OfflineTts(cfg);ref,rate=sf.read(REF,dtype='float32');ref=ref if ref.ndim==1 else ref.mean(axis=1)
+ # Resample by linear interpolation only when needed. Clip already carries a 24 kHz source.
+ if rate!=24000:ref=np.interp(np.arange(round(len(ref)*24000/rate))*rate/24000,np.arange(len(ref)),ref).astype('float32');rate=24000
+ return tts,ref,rate
+
+def phrases(text,limit=23):
+ words=text.split();acc=[];curr=''
+ for w in words:
+  if len(w)>limit:raise ValueError('Unsupported long token')
+  if curr and len(curr)+1+len(w)>limit:acc.append(curr);curr=w
+  else:curr=(curr+' '+w).strip()
+ if curr:acc.append(curr)
+ return acc
+
+def synthesize(text):
+ tts,ref,rate=runtime();conf=sherpa_onnx.GenerationConfig();conf.reference_audio=ref;conf.reference_sample_rate=rate;conf.reference_text=REFERENCE_TEXT;conf.num_steps=2;conf.extra['min_char_in_sentence']='10'
+ out=[];sr=24000
+ for phrase in phrases(text):
+  a=tts.generate(phrase,conf);sr=a.sample_rate
+  if not len(a.samples):raise RuntimeError('Speech synthesis failed')
+  out.append(np.asarray(a.samples,dtype='float32'));out.append(np.zeros(int(sr*.045),dtype='float32'))
+  try:ctypes.CDLL('libc.so.6').malloc_trim(0)
+  except OSError:pass
+ samples=np.concatenate(out);pcm=(np.clip(samples,-.97,.97)*32767).astype('<i2');f=io.BytesIO()
+ with wave.open(f,'wb') as w:w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes(pcm.tobytes())
+ return f.getvalue()
+class Handler(BaseHTTPRequestHandler):
+ def log_message(self,*a):pass
+ def respond(self,status,body,kind='application/json'):
+  self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
+ def do_GET(self):
+  if self.path!='/health':return self.respond(404,b'{}')
+  self.respond(200,json.dumps({'status':'ok','reference':'AI-generated approved voice','model':'zipvoice-int8','configured':bool(TOKEN),'loaded':bool(runtime.cache_info().currsize)}).encode())
+ def do_POST(self):
+  global count
+  if self.path!='/synthesize':return self.respond(404,b'{}')
+  if not TOKEN or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+TOKEN):return self.respond(401,b'{}')
+  try:
+   n=int(self.headers.get('Content-Length','0'));assert 0<n<=1600;d=json.loads(self.rfile.read(n));text=d['text'];assert isinstance(text,str) and 0<len(text)<=165 and re.fullmatch(r'[\x20-\x7E]+',text)
+  except Exception:return self.respond(400,b'{"detail":"Invalid request"}')
+  if not guard.acquire(blocking=False):return self.respond(429,b'{"detail":"Voice service busy"}')
+  try:
+   if count>=50:return self.respond(429,b'{"detail":"Voice quota exhausted"}')
+   count+=1;start=time.monotonic();audio=synthesize(text);print('Voice generated',round(time.monotonic()-start,2),'seconds; RSS MiB',round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,1),flush=True);return self.respond(200,audio,'audio/wav')
+  except Exception as e:print('Synthesis failed',type(e).__name__,flush=True);return self.respond(503,b'{"detail":"Voice synthesis unavailable"}')
+  finally:guard.release()
+if __name__=='__main__':
+ if not TOKEN:raise SystemExit('Voice service token required')
+ ThreadingHTTPServer(('0.0.0.0',int(os.getenv('PORT','8000'))),Handler).serve_forever()
