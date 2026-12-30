@@ -4,3 +4,12 @@ __pycache__/
 .env
 *.pyc
 install.log
+tts_models/
+asr_models/
+voice_output/
+demo_frames/
+verified-ci/
+*.log
+*.wav
+*.onnx
+*.pth

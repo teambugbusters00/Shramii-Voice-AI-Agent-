@@ -22,7 +22,7 @@ Set the following environment variables in a local terminal, never commit secret
 - `GROQ_API_KEY`: enables LangChain ChatGroq structured output with Pydantic. `GROQ_MODEL` optional. Without this, the LangChain RunnableLambda uses a transparent bilingual deterministic parser. Its limitations are explicit; no hosted model run is claimed.
 - `LANGSMITH_API_KEY`, `LANGSMITH_TRACING=true`, `LANGSMITH_PROJECT=shramii-voice-agent`: enables hosted trace upload with the real LangSmith SDK. Run `python trace_demo.py` to get actual successful and intentionally failed graph trace URLs. Without the key the shipped local trace captures are **not hosted LangSmith links**.
 
-Default quick start uses actual LangGraph + LangChain, SQLite for SQL storage and mongomock for Mongo-like storage. The alternate database adapters are exercised by GitHub CI with real PostgreSQL and MongoDB services. No unverified hosted trace, model or production telephony claim.
+Default quick start uses actual LangGraph + LangChain, SQLite for SQL storage and mongomock for Mongo-like storage. The alternate database adapters passed real PostgreSQL 16 and MongoDB 7 service integration in [GitHub Actions run 52778799570](https://github.com/teambugbusters00/Shramii-Voice-AI-Agent-/actions/runs/52778799570). No unverified hosted trace, model or production telephony claim.
 
 ## Three agents
 - Calling: simulated prompt, DTMF choices, wrong key, no answer, opt-out; exhaustive event logging.
@@ -52,9 +52,16 @@ Default quick start uses actual LangGraph + LangChain, SQLite for SQL storage an
 - [Ten bilingual JSONL examples](data/training_examples.jsonl), manually specified illustrative targets; no training claimed.
 - [Success trace](results/trace_successful.json), [failed trace](results/trace_failed.json): local graph callback capture; hosted LangSmith URLs require a configured key.
 - [Tests](tests/test_agent.py), [CI](.github/workflows/test.yml).
+- Real database CI evidence: [verified 10-case output](results/real_database_demo.json), original CI archive SHA256 `e3b36cff1a3d5558e288281ef382dd1b639ae8312812ec4bc3b05a5ef9213601` (first passing run).
 
 ## Why two databases?
 Relational bookings and technicians need referential integrity, unique slot constraints, transactions and SQL querying. Transcripts/structured extraction/variable agent logs suit document storage. SQL outbox makes Mongo failures retryable; a replay checks the event fingerprint and never reallocates a slot twice. The demo serializes schedule mutations; production should adopt per-row locks/versioning and retry conflict handling. Use actual consent, authentication and privacy controls before connecting a real service.
 
 ## Review
 The state graph routes calling -> detail or decision -> human handoff or persistence. Model output is never used to override explicit safety flags or slots; values remain missing rather than inferred. Fuzzy intent, missing data, unavailable price and full slots go to human. This demo's lexical rules and small FAQ are intentionally bounded, not a general conversational model.
+
+## Beyond the assignment: ShiftRelay
+Company-specific research and safe reliever allocation: [public-source research and results](docs/company-research.md). The strict matching allocator covered 738/1,800 synthetic unfilled posts versus 707 for a safe greedy baseline, with zero measured eligibility violations. This is a stress fixture, not Shramii's internal data or an official integration.
+
+## Local operations console
+Set `AGENT_API_TOKEN` (local secret) and start `python serve.py`. Open http://127.0.0.1:8000. The console calls authenticated FastAPI endpoints and actual LangGraph operations, including idempotent call events, separate dispatch-ready/hold listings, human queue and scenario comparison. For voice, install optional requirements and download checkpoints as in [voice guide](docs/voice.md), then set `TTS_MODEL_DIR=tts_models` and `ASR_MODEL_DIR=asr_models`. The UI can play actual Hindi/English voice prompts and transcribe a user-consented file. Use mock data only; a production deployment still requires tenancy, consent, provider authentication and monitoring.

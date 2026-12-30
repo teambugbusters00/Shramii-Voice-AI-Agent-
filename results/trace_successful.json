@@ -4,11 +4,11 @@
   "observed_error": null,
   "runs": [
     {
-      "id": "01a2c784-e5e9-7739-9a98-b9aaa5e0a90c",
+      "id": "01a2c790-ce6e-7542-aafd-1709cdab0638",
       "name": "fallback",
-      "start_time": "2026-12-30T15:15:05.322073Z",
+      "start_time": "2026-12-30T15:28:05.742462Z",
       "run_type": "chain",
-      "end_time": "2026-12-30T15:15:05.322678Z",
+      "end_time": "2026-12-30T15:28:05.742823Z",
       "extra": {
         "metadata": {
           "case": "success",
@@ -23,18 +23,18 @@
             "__pregel_pull",
             "detail"
           ],
-          "langgraph_checkpoint_ns": "detail:df5999f1-6896-3450-a338-a46a29ed11d9",
-          "checkpoint_ns": "detail:df5999f1-6896-3450-a338-a46a29ed11d9"
+          "langgraph_checkpoint_ns": "detail:27f454f3-79c5-18bb-d829-95e553e75392",
+          "checkpoint_ns": "detail:27f454f3-79c5-18bb-d829-95e553e75392"
         }
       },
       "events": [
         {
           "name": "start",
-          "time": "2026-12-30T15:15:05.322073Z"
+          "time": "2026-12-30T15:28:05.742462Z"
         },
         {
           "name": "end",
-          "time": "2026-12-30T15:15:05.322678Z"
+          "time": "2026-12-30T15:28:05.742823Z"
         }
       ],
       "inputs": {
@@ -57,16 +57,16 @@
       ],
       "attachments": {},
       "session_name": "default",
-      "dotted_order": "20261230T151505322073Z01a2c784-e5e9-7739-9a98-b9aaa5e0a90c",
-      "trace_id": "01a2c784-e5e9-7739-9a98-b9aaa5e0a90c",
+      "dotted_order": "20261230T152805742462Z01a2c790-ce6e-7542-aafd-1709cdab0638",
+      "trace_id": "01a2c790-ce6e-7542-aafd-1709cdab0638",
       "dangerously_allow_filesystem": false
     },
     {
-      "id": "01a2c784-e5c5-76e3-9cbf-c30bf3e31760",
+      "id": "01a2c790-ce69-7443-b0d8-a445453cdd58",
       "name": "case-success",
-      "start_time": "2026-12-30T15:15:05.304585Z",
+      "start_time": "2026-12-30T15:28:05.737892Z",
       "run_type": "chain",
-      "end_time": "2026-12-30T15:15:05.327254Z",
+      "end_time": "2026-12-30T15:28:05.744598Z",
       "extra": {
         "metadata": {
           "case": "success",
@@ -77,11 +77,11 @@
       "events": [
         {
           "name": "start",
-          "time": "2026-12-30T15:15:05.304585Z"
+          "time": "2026-12-30T15:28:05.737892Z"
         },
         {
           "name": "end",
-          "time": "2026-12-30T15:15:05.327254Z"
+          "time": "2026-12-30T15:28:05.744598Z"
         }
       ],
       "inputs": {
@@ -102,18 +102,18 @@
         "log": [
           {
             "node": "calling",
-            "at": "2026-12-30T15:15:05.315722+00:00",
+            "at": "2026-12-30T15:28:05.740300+00:00",
             "choice": "1",
             "decision": "collect"
           },
           {
             "node": "detail",
-            "at": "2026-12-30T15:15:05.322748+00:00",
+            "at": "2026-12-30T15:28:05.742892+00:00",
             "mode": "deterministic_offline"
           },
           {
             "node": "decision",
-            "at": "2026-12-30T15:15:05.325074+00:00",
+            "at": "2026-12-30T15:28:05.743395+00:00",
             "decision": "confirmed",
             "reason": "Customer confirmed and supplied all required details."
           }
@@ -142,8 +142,8 @@
       "tags": [],
       "attachments": {},
       "session_name": "default",
-      "dotted_order": "20261230T151505304585Z01a2c784-e5c5-76e3-9cbf-c30bf3e31760",
-      "trace_id": "01a2c784-e5c5-76e3-9cbf-c30bf3e31760",
+      "dotted_order": "20261230T152805737892Z01a2c790-ce69-7443-b0d8-a445453cdd58",
+      "trace_id": "01a2c790-ce69-7443-b0d8-a445453cdd58",
       "dangerously_allow_filesystem": false
     }
   ]

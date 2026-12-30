@@ -1,0 +1,936 @@
+{
+  "scope": "30 deterministic synthetic scenarios; 500 scheduled posts each, 60 uncovered posts and 100 relief candidates; not Shramii data, not production efficacy",
+  "policy": {
+    "rest_hours": 11,
+    "max_total_hours": 12,
+    "configurable_workload_assumption_not_legal_advice": true
+  },
+  "summary": {
+    "naive_fifo": {
+      "total_shifts": 1800,
+      "assigned": 1800,
+      "safe_covered": 30,
+      "unsafe": 1770,
+      "uncovered_or_unsafe": 1770,
+      "critical_safe": 5
+    },
+    "safe_greedy": {
+      "total_shifts": 1800,
+      "assigned": 707,
+      "safe_covered": 707,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 1093,
+      "critical_safe": 204
+    },
+    "safe_matching": {
+      "total_shifts": 1800,
+      "assigned": 738,
+      "safe_covered": 738,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 1062,
+      "critical_safe": 208
+    }
+  },
+  "runs": [
+    {
+      "seed": 0,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 2,
+      "unsafe": 58,
+      "uncovered_or_unsafe": 58,
+      "critical_safe": 0
+    },
+    {
+      "seed": 0,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 28,
+      "safe_covered": 28,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 32,
+      "critical_safe": 8
+    },
+    {
+      "seed": 0,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 29,
+      "safe_covered": 29,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 31,
+      "critical_safe": 9
+    },
+    {
+      "seed": 1,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 3,
+      "unsafe": 57,
+      "uncovered_or_unsafe": 57,
+      "critical_safe": 0
+    },
+    {
+      "seed": 1,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 23,
+      "safe_covered": 23,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 37,
+      "critical_safe": 8
+    },
+    {
+      "seed": 1,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 23,
+      "safe_covered": 23,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 37,
+      "critical_safe": 8
+    },
+    {
+      "seed": 2,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 3,
+      "unsafe": 57,
+      "uncovered_or_unsafe": 57,
+      "critical_safe": 2
+    },
+    {
+      "seed": 2,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 34,
+      "safe_covered": 34,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 26,
+      "critical_safe": 7
+    },
+    {
+      "seed": 2,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 35,
+      "safe_covered": 35,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 25,
+      "critical_safe": 7
+    },
+    {
+      "seed": 3,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 1,
+      "unsafe": 59,
+      "uncovered_or_unsafe": 59,
+      "critical_safe": 0
+    },
+    {
+      "seed": 3,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 28,
+      "safe_covered": 28,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 32,
+      "critical_safe": 6
+    },
+    {
+      "seed": 3,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 29,
+      "safe_covered": 29,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 31,
+      "critical_safe": 6
+    },
+    {
+      "seed": 4,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 4,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 31,
+      "safe_covered": 31,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 29,
+      "critical_safe": 11
+    },
+    {
+      "seed": 4,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 31,
+      "safe_covered": 31,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 29,
+      "critical_safe": 11
+    },
+    {
+      "seed": 5,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 5,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 12,
+      "safe_covered": 12,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 48,
+      "critical_safe": 3
+    },
+    {
+      "seed": 5,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 13,
+      "safe_covered": 13,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 47,
+      "critical_safe": 3
+    },
+    {
+      "seed": 6,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 1,
+      "unsafe": 59,
+      "uncovered_or_unsafe": 59,
+      "critical_safe": 0
+    },
+    {
+      "seed": 6,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 21,
+      "safe_covered": 21,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 39,
+      "critical_safe": 10
+    },
+    {
+      "seed": 6,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 21,
+      "safe_covered": 21,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 39,
+      "critical_safe": 11
+    },
+    {
+      "seed": 7,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 7,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 24,
+      "safe_covered": 24,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 36,
+      "critical_safe": 5
+    },
+    {
+      "seed": 7,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 26,
+      "safe_covered": 26,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 34,
+      "critical_safe": 5
+    },
+    {
+      "seed": 8,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 8,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 17,
+      "safe_covered": 17,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 43,
+      "critical_safe": 9
+    },
+    {
+      "seed": 8,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 18,
+      "safe_covered": 18,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 42,
+      "critical_safe": 9
+    },
+    {
+      "seed": 9,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 9,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 26,
+      "safe_covered": 26,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 34,
+      "critical_safe": 10
+    },
+    {
+      "seed": 9,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 27,
+      "safe_covered": 27,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 33,
+      "critical_safe": 11
+    },
+    {
+      "seed": 10,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 10,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 20,
+      "safe_covered": 20,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 40,
+      "critical_safe": 8
+    },
+    {
+      "seed": 10,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 22,
+      "safe_covered": 22,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 38,
+      "critical_safe": 8
+    },
+    {
+      "seed": 11,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 11,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 18,
+      "safe_covered": 18,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 42,
+      "critical_safe": 3
+    },
+    {
+      "seed": 11,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 18,
+      "safe_covered": 18,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 42,
+      "critical_safe": 3
+    },
+    {
+      "seed": 12,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 2,
+      "unsafe": 58,
+      "uncovered_or_unsafe": 58,
+      "critical_safe": 0
+    },
+    {
+      "seed": 12,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 24,
+      "safe_covered": 24,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 36,
+      "critical_safe": 5
+    },
+    {
+      "seed": 12,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 25,
+      "safe_covered": 25,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 35,
+      "critical_safe": 5
+    },
+    {
+      "seed": 13,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 2,
+      "unsafe": 58,
+      "uncovered_or_unsafe": 58,
+      "critical_safe": 0
+    },
+    {
+      "seed": 13,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 26,
+      "safe_covered": 26,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 34,
+      "critical_safe": 6
+    },
+    {
+      "seed": 13,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 26,
+      "safe_covered": 26,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 34,
+      "critical_safe": 6
+    },
+    {
+      "seed": 14,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 14,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 23,
+      "safe_covered": 23,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 37,
+      "critical_safe": 8
+    },
+    {
+      "seed": 14,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 26,
+      "safe_covered": 26,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 34,
+      "critical_safe": 8
+    },
+    {
+      "seed": 15,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 15,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 20,
+      "safe_covered": 20,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 40,
+      "critical_safe": 3
+    },
+    {
+      "seed": 15,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 23,
+      "safe_covered": 23,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 37,
+      "critical_safe": 3
+    },
+    {
+      "seed": 16,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 1,
+      "unsafe": 59,
+      "uncovered_or_unsafe": 59,
+      "critical_safe": 0
+    },
+    {
+      "seed": 16,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 23,
+      "safe_covered": 23,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 37,
+      "critical_safe": 5
+    },
+    {
+      "seed": 16,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 25,
+      "safe_covered": 25,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 35,
+      "critical_safe": 5
+    },
+    {
+      "seed": 17,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 2,
+      "unsafe": 58,
+      "uncovered_or_unsafe": 58,
+      "critical_safe": 1
+    },
+    {
+      "seed": 17,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 25,
+      "safe_covered": 25,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 35,
+      "critical_safe": 9
+    },
+    {
+      "seed": 17,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 26,
+      "safe_covered": 26,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 34,
+      "critical_safe": 9
+    },
+    {
+      "seed": 18,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 18,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 22,
+      "safe_covered": 22,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 38,
+      "critical_safe": 3
+    },
+    {
+      "seed": 18,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 22,
+      "safe_covered": 22,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 38,
+      "critical_safe": 3
+    },
+    {
+      "seed": 19,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 1,
+      "unsafe": 59,
+      "uncovered_or_unsafe": 59,
+      "critical_safe": 0
+    },
+    {
+      "seed": 19,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 30,
+      "safe_covered": 30,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 30,
+      "critical_safe": 9
+    },
+    {
+      "seed": 19,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 30,
+      "safe_covered": 30,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 30,
+      "critical_safe": 9
+    },
+    {
+      "seed": 20,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 1,
+      "unsafe": 59,
+      "uncovered_or_unsafe": 59,
+      "critical_safe": 0
+    },
+    {
+      "seed": 20,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 19,
+      "safe_covered": 19,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 41,
+      "critical_safe": 5
+    },
+    {
+      "seed": 20,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 19,
+      "safe_covered": 19,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 41,
+      "critical_safe": 5
+    },
+    {
+      "seed": 21,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 1,
+      "unsafe": 59,
+      "uncovered_or_unsafe": 59,
+      "critical_safe": 0
+    },
+    {
+      "seed": 21,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 29,
+      "safe_covered": 29,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 31,
+      "critical_safe": 5
+    },
+    {
+      "seed": 21,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 31,
+      "safe_covered": 31,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 29,
+      "critical_safe": 6
+    },
+    {
+      "seed": 22,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 22,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 21,
+      "safe_covered": 21,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 39,
+      "critical_safe": 9
+    },
+    {
+      "seed": 22,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 21,
+      "safe_covered": 21,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 39,
+      "critical_safe": 9
+    },
+    {
+      "seed": 23,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 23,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 23,
+      "safe_covered": 23,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 37,
+      "critical_safe": 5
+    },
+    {
+      "seed": 23,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 24,
+      "safe_covered": 24,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 36,
+      "critical_safe": 5
+    },
+    {
+      "seed": 24,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 24,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 24,
+      "safe_covered": 24,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 36,
+      "critical_safe": 5
+    },
+    {
+      "seed": 24,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 25,
+      "safe_covered": 25,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 35,
+      "critical_safe": 5
+    },
+    {
+      "seed": 25,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 3,
+      "unsafe": 57,
+      "uncovered_or_unsafe": 57,
+      "critical_safe": 0
+    },
+    {
+      "seed": 25,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 26,
+      "safe_covered": 26,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 34,
+      "critical_safe": 8
+    },
+    {
+      "seed": 25,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 29,
+      "safe_covered": 29,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 31,
+      "critical_safe": 8
+    },
+    {
+      "seed": 26,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 3,
+      "unsafe": 57,
+      "uncovered_or_unsafe": 57,
+      "critical_safe": 1
+    },
+    {
+      "seed": 26,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 26,
+      "safe_covered": 26,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 34,
+      "critical_safe": 9
+    },
+    {
+      "seed": 26,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 26,
+      "safe_covered": 26,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 34,
+      "critical_safe": 9
+    },
+    {
+      "seed": 27,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 1,
+      "unsafe": 59,
+      "uncovered_or_unsafe": 59,
+      "critical_safe": 0
+    },
+    {
+      "seed": 27,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 23,
+      "safe_covered": 23,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 37,
+      "critical_safe": 7
+    },
+    {
+      "seed": 27,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 24,
+      "safe_covered": 24,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 36,
+      "critical_safe": 7
+    },
+    {
+      "seed": 28,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 3,
+      "unsafe": 57,
+      "uncovered_or_unsafe": 57,
+      "critical_safe": 1
+    },
+    {
+      "seed": 28,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 21,
+      "safe_covered": 21,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 39,
+      "critical_safe": 9
+    },
+    {
+      "seed": 28,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 22,
+      "safe_covered": 22,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 38,
+      "critical_safe": 9
+    },
+    {
+      "seed": 29,
+      "algorithm": "naive_fifo",
+      "total_shifts": 60,
+      "assigned": 60,
+      "safe_covered": 0,
+      "unsafe": 60,
+      "uncovered_or_unsafe": 60,
+      "critical_safe": 0
+    },
+    {
+      "seed": 29,
+      "algorithm": "safe_greedy",
+      "total_shifts": 60,
+      "assigned": 20,
+      "safe_covered": 20,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 40,
+      "critical_safe": 6
+    },
+    {
+      "seed": 29,
+      "algorithm": "safe_matching",
+      "total_shifts": 60,
+      "assigned": 22,
+      "safe_covered": 22,
+      "unsafe": 0,
+      "uncovered_or_unsafe": 38,
+      "critical_safe": 6
+    }
+  ]
+}

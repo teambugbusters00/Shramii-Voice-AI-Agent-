@@ -1,14 +1,14 @@
 {
   "type": "failed",
   "mode": "local LangChain callback capture, not a hosted LangSmith link",
-  "observed_error": "IndexError: list index out of range",
+  "observed_error": "KeyError: 'Unknown visit ID: V99'",
   "runs": [
     {
-      "id": "01a2c784-e5f0-72e0-844d-3bc9d918eccd",
+      "id": "01a2c790-ce72-7714-a8ae-66230257b71b",
       "name": "case-failure",
-      "start_time": "2026-12-30T15:15:05.328933Z",
+      "start_time": "2026-12-30T15:28:05.746917Z",
       "run_type": "chain",
-      "end_time": "2026-12-30T15:15:05.334768Z",
+      "end_time": "2026-12-30T15:28:05.750030Z",
       "extra": {
         "metadata": {
           "case": "failure",
@@ -16,15 +16,15 @@
           "ls_integration": "langgraph"
         }
       },
-      "error": "IndexError('list index out of range')Traceback (most recent call last):\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/pregel/main.py\", line 3126, in stream\n    for _ in runner.tick(\n             ^^^^^^^^^^^^\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/pregel/_runner.py\", line 215, in tick\n    run_with_retry(\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/pregel/_retry.py\", line 626, in run_with_retry\n    return task.proc.invoke(task.input, config)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/_internal/_runnable.py\", line 788, in invoke\n    input = context.run(step.invoke, input, config, **kwargs)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/_internal/_runnable.py\", line 476, in invoke\n    ret = self.func(*args, **kwargs)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n\n  File \"<project>/agent.py\", line 160, in calling\n    customer=db.current(st[\"visit_id\"])[0]\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n\n  File \"<project>/agent.py\", line 133, in current\n    return self.q(\"SELECT customer_id,technician_id,slot FROM visits WHERE id=?\",(v,))[0]\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^\n\n\nIndexError: list index out of range\n\n\nDuring task with name 'calling' and id '8d400c60-53b1-9bdb-2d4e-b41255e7e56d'",
+      "error": "KeyError('Unknown visit ID: V99')Traceback (most recent call last):\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/pregel/main.py\", line 3126, in stream\n    for _ in runner.tick(\n             ^^^^^^^^^^^^\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/pregel/_runner.py\", line 215, in tick\n    run_with_retry(\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/pregel/_retry.py\", line 626, in run_with_retry\n    return task.proc.invoke(task.input, config)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/_internal/_runnable.py\", line 788, in invoke\n    input = context.run(step.invoke, input, config, **kwargs)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n\n  File \"<project>/.venv/lib/python3.12/site-packages/langgraph/_internal/_runnable.py\", line 476, in invoke\n    ret = self.func(*args, **kwargs)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n\n  File \"<project>/agent.py\", line 164, in calling\n    customer=db.current(st[\"visit_id\"])[0]\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n\n  File \"<project>/agent.py\", line 136, in current\n    if not rows:raise KeyError(f\"Unknown visit ID: {v}\")\n                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\n\nKeyError: 'Unknown visit ID: V99'\n\n\nDuring task with name 'calling' and id '6cea22ce-fde2-b659-e5f8-9d7c21a952d7'",
       "events": [
         {
           "name": "start",
-          "time": "2026-12-30T15:15:05.328933Z"
+          "time": "2026-12-30T15:28:05.746917Z"
         },
         {
           "name": "error",
-          "time": "2026-12-30T15:15:05.334768Z"
+          "time": "2026-12-30T15:28:05.750030Z"
         }
       ],
       "inputs": {
@@ -38,8 +38,8 @@
       "tags": [],
       "attachments": {},
       "session_name": "default",
-      "dotted_order": "20261230T151505328933Z01a2c784-e5f0-72e0-844d-3bc9d918eccd",
-      "trace_id": "01a2c784-e5f0-72e0-844d-3bc9d918eccd",
+      "dotted_order": "20261230T152805746917Z01a2c790-ce72-7714-a8ae-66230257b71b",
+      "trace_id": "01a2c790-ce72-7714-a8ae-66230257b71b",
       "dangerously_allow_filesystem": false
     }
   ]

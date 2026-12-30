@@ -32,18 +32,26 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements-lock.txt
       - run: python -m pytest -q
+      - run: python shift_guard.py
       - name: Real PostgreSQL and MongoDB
         env:
           POSTGRES_DSN: postgresql://demo:demo_only@localhost:5432/voice_agent
           MONGODB_URI: mongodb://localhost:27017
         run: |
           python agent.py
-          python -c 'import json; p=json.load(open("results/demo.json")); assert p["mode"]["postgresql"]=="real" and p["mode"]["mongodb"]=="real"; assert len(p["dispatch_ready"])==3 and len(p["human_logs"])==8'
-      - run: python trace_demo.py
+          python -c 'import json; p=json.load(open("results/demo.json")); assert p["mode"]["postgresql"]=="real" and p["mode"]["mongodb"]=="real"; assert len(p["dispatch_ready"])==3 and len(p["human_logs"])==8; assert p["integrity"]["duplicate_slot_rejected"] and p["integrity"]["call_response_count"]==p["integrity"]["outbox_delivered"]==p["integrity"]["mongo_document_count"]==10'
+      - name: Trace capture (hosted only if authorized key is set)
+        continue-on-error: true
+        run: python trace_demo.py
         env:
           LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
           LANGSMITH_TRACING: ${{ secrets.LANGSMITH_API_KEY != '' }}
           LANGSMITH_PROJECT: shramii-voice-agent
+      - name: Optional LangChain hosted model smoke test
+        continue-on-error: true
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: python model_smoke.py
       - uses: actions/upload-artifact@v4
         with:
           name: verified-demo-output
@@ -51,3 +59,5 @@ jobs:
             results/demo.json
             results/trace_successful.json
             results/trace_failed.json
+            results/model_smoke.json
+            results/shift_guard.json

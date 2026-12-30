@@ -1,0 +1,89 @@
+{
+  "runtime": "Piper CPU ONNX",
+  "input_adapter": "text/DTMF, no real call",
+  "sessions": [
+    {
+      "case": "6",
+      "result": {
+        "visit_id": "V06",
+        "decision": "human_urgent",
+        "reason": "Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review.",
+        "replacement": null
+      },
+      "voice_turns": [
+        {
+          "text": "Hello. This is the repair visit confirmation assistant. Press one to confirm tomorrow's visit, two to cancel, or three to reschedule.",
+          "language": "en",
+          "model": "en_US-lessac-medium",
+          "wav": "6_confirmation.wav",
+          "sample_rate": 22050,
+          "seconds": 7.709,
+          "synthesis_seconds": 1.268,
+          "sha256": "64c832edd880e473e9297fa9ebf49edab6f7f5d27407a31c8b22727dade2be99"
+        },
+        {
+          "text": "Please tell me the appliance problem, a nearby landmark, and your preferred time slot: nine, eleven, two or four.",
+          "language": "en",
+          "model": "en_US-lessac-medium",
+          "wav": "6_detail.wav",
+          "sample_rate": 22050,
+          "seconds": 7.361,
+          "synthesis_seconds": 1.084,
+          "sha256": "fb03c61a324768dd0a689cd07657ea73bc3f5ee36017114421919d54d57fe529"
+        },
+        {
+          "text": "Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review.",
+          "language": "en",
+          "model": "en_US-lessac-medium",
+          "wav": "6_result.wav",
+          "sample_rate": 22050,
+          "seconds": 7.256,
+          "synthesis_seconds": 0.574,
+          "sha256": "57b1b98b0b53c0c5b6fa8e19b22a0cd3840262ef9a3a598e65fd6a572c9be0ed"
+        }
+      ]
+    },
+    {
+      "case": "9",
+      "result": {
+        "visit_id": "V09",
+        "decision": "confirmed",
+        "reason": "Customer confirmed and supplied all required details.",
+        "replacement": null
+      },
+      "voice_turns": [
+        {
+          "text": "नमस्ते। मैं आपकी मरम्मत की बुकिंग की पुष्टि के लिए बोल रही हूँ। कल की विजिट पक्की करने के लिए एक, रद्द करने के लिए दो और समय बदलने के लिए तीन दबाएँ।",
+          "language": "hi",
+          "model": "hi_IN-priyamvada-medium",
+          "wav": "9_confirmation.wav",
+          "sample_rate": 22050,
+          "seconds": 12.19,
+          "synthesis_seconds": 1.325,
+          "sha256": "823babfeed39ee54bff90295638667d31242b2fa044acf7018e5b49caa2d9cb6"
+        },
+        {
+          "text": "कृपया बताइए उपकरण में क्या समस्या है, आपके पते के पास कौन सा लैंडमार्क है और आप सुबह नौ, ग्यारह, दोपहर दो या शाम चार बजे में से कब उपलब्ध हैं।",
+          "language": "hi",
+          "model": "hi_IN-priyamvada-medium",
+          "wav": "9_detail.wav",
+          "sample_rate": 22050,
+          "seconds": 11.68,
+          "synthesis_seconds": 1.298,
+          "sha256": "e3045aa33832820261cd937c50c2eaab7b70251ab04ba7eae6b1d872582dbe1c"
+        },
+        {
+          "text": "धन्यवाद। आपकी कल की विजिट पक्की हो गई है।",
+          "language": "hi",
+          "model": "hi_IN-priyamvada-medium",
+          "wav": "9_result.wav",
+          "sample_rate": 22050,
+          "seconds": 3.448,
+          "synthesis_seconds": 0.476,
+          "sha256": "27846083393818318c484c5cf931c1b5c4a88b37406e8e668d94be21adb1d90a"
+        }
+      ]
+    }
+  ],
+  "mode": "offline local synthesis"
+}

@@ -42,7 +42,7 @@ def test_raw_optout_and_suppression():
     assert r["decision"]=="human_opt_out"
 def test_failure_rollback():
     db=Store();db.seed();g=make_graph(db);before=db.schedule()
-    with pytest.raises(IndexError):run_case(g,("99","1","","V99","error"),db)
+    with pytest.raises(KeyError):run_case(g,("99","1","","V99","error"),db)
     assert db.schedule()==before and not db.q("SELECT event_id FROM call_responses")
 def test_outbox_retry():
     db=Store();db.seed();g=make_graph(db)

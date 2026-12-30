@@ -3,12 +3,13 @@ Case 2: human_no_answer | No answer; log and request manual review, no visit con
 Case 3: human_unavailable | Customer explicitly will not be home; release slot and arrange new visit manually. | PASS
 Case 4: human_unclear | Missing or ambiguous details; do not invent or dispatch. | PASS
 Case 5: human_slot_full | Requested time full; keep current reservation pending human alternatives. | PASS
-Case 6: human_urgent | Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified. | PASS
+Case 6: human_urgent | Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review. | PASS
 Case 7: human_unknown_question | No grounded exact answer in FAQ; no fabricated quote. | PASS
 Case 8: human_opt_out | Suppressed future calls; existing booking requires manual review. | PASS
 Case 9: confirmed | Customer confirmed and supplied all required details. | PASS
 Case 10: cancel | Customer explicitly cancelled; eligible waiting-list customer accepted freed slot. | PASS
 All 10 scenario expectations passed; human cases 8
+Integrity: {'duplicate_slot_rejected': True, 'call_response_count': 10, 'outbox_delivered': 10, 'mongo_document_count': 10, 'mongo_human_query_count': 8, 'do_not_call_saved': True}
 {'technician_id': 'T1', 'date': '2026-12-31', 'slot': '09:00', 'visit_id': 'V01', 'status': 'human_review'}
 {'technician_id': 'T1', 'date': '2026-12-31', 'slot': '11:00', 'visit_id': 'V02', 'status': 'human_review'}
 {'technician_id': 'T1', 'date': '2026-12-31', 'slot': '14:00', 'visit_id': 'W11', 'status': 'waitlist_confirmed'}

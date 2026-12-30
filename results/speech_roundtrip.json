@@ -1,0 +1,23 @@
+{
+  "scope": "2 synthetic Piper speaker utterances, genuine Vosk inference. No human ASR accuracy claim.",
+  "rows": [
+    {
+      "transcript": "my fridge is not cooling near the clock tower at nine am",
+      "language": "en",
+      "audio_seconds": 3.785,
+      "inference_seconds": 2.456,
+      "mean_word_confidence": 0.9765,
+      "requires_transcript_confirmation": true,
+      "synthetic_reference": "My fridge is not cooling. Near the clock tower. At nine AM."
+    },
+    {
+      "transcript": "फ्रेंच खराब है पास मंदिर है सुबह नौ बजे",
+      "language": "hi",
+      "audio_seconds": 3.529,
+      "inference_seconds": 1.897,
+      "mean_word_confidence": 0.92,
+      "requires_transcript_confirmation": true,
+      "synthetic_reference": "फ्रिज खराब है। पास मंदिर है। सुबह नौ बजे।"
+    }
+  ]
+}

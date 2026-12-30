@@ -73,12 +73,14 @@ def extract(text):
         return RunnableLambda(fallback).invoke(text), "deterministic_offline"
     try:
         from langchain_groq import ChatGroq
-        model=ChatGroq(model=os.getenv("GROQ_MODEL","llama-3.1-8b-instant"),temperature=0,max_retries=1)
-        d=(PROMPT|model.with_structured_output(Details)).invoke({"text":text})
+        model=ChatGroq(model=os.getenv("GROQ_MODEL","openai/gpt-oss-20b"),temperature=0,max_retries=1,max_tokens=512)
+        d=(PROMPT|model.with_structured_output(Details,method="function_calling")).invoke({"text":text})
         # Never let a model override safety flags; require explicit slot evidence.
         d.urgent |= baseline.urgent;d.unavailable |= baseline.unavailable;d.opt_out |= baseline.opt_out;d.ambiguous |= baseline.ambiguous
         d.preferred_slot=baseline.preferred_slot
         if not baseline.landmark:d.landmark=None
+        elif not d.landmark or d.landmark.lower() not in text.lower():d.landmark=baseline.landmark
+        if d.problem and d.problem.lower() not in text.lower():d.problem=baseline.problem
         if baseline.question:d.question=baseline.question
         return d,"langchain_groq"
     except Exception:
@@ -87,7 +89,7 @@ class Store:
     def __init__(self, pg=None, mongo=None):
         self.pg=bool(pg)
         self.in_tx=False
-        self.conn=psycopg.connect(pg,autocommit=True) if pg else sqlite3.connect(":memory:")
+        self.conn=psycopg.connect(pg,autocommit=True) if pg else sqlite3.connect(":memory:",check_same_thread=False)
         if not pg:self.conn.execute("PRAGMA foreign_keys=ON")
         self.mongo=(MongoClient(mongo,serverSelectionTimeoutMS=4000) if mongo else mongomock.MongoClient())["shramii_demo"]["decision_logs"]
         if mongo:self.mongo.database.client.admin.command("ping")
@@ -130,7 +132,9 @@ class Store:
             v=f"V{i:02}";self.q("INSERT INTO visits VALUES(?,?,?,?,?,?)",(v,f"C{i:02}",TOMORROW,tech,slot,"booked"));self.q("INSERT INTO final_schedule VALUES(?,?,?,?,?)",(v,tech,TOMORROW,slot,"pending_confirmation"))
         for i in range(11,15):self.q("INSERT INTO waiting_list VALUES(?,?,?,?,?)",(f"C{i:02}",i-10,"any",1,"waiting"))
     def current(self,v):
-        return self.q("SELECT customer_id,technician_id,slot FROM visits WHERE id=?",(v,))[0]
+        rows=self.q("SELECT customer_id,technician_id,slot FROM visits WHERE id=?",(v,))
+        if not rows:raise KeyError(f"Unknown visit ID: {v}")
+        return rows[0]
     def status(self,v,s):
         self.q("UPDATE visits SET status=? WHERE id=?",(s,v));self.q("UPDATE final_schedule SET status=? WHERE visit_id=?",(s,v))
     def release(self,v,status):
@@ -162,6 +166,8 @@ def make_graph(db):
             dec,reply="human_opt_out","Do-not-call flag active. No outbound call."
         elif re.search(r"do not call|don.t call|stop calling|फोन मत|कॉल मत",choice,re.I):
             db.q("UPDATE customers SET do_not_call=1 WHERE id=?",(customer,));dec,reply="human_opt_out","Opt-out recorded. No further calls; send booking to human."
+        elif db.q("SELECT status FROM visits WHERE id=?",(st["visit_id"],))[0][0] in ("cancelled","postponed"):
+            dec,reply="human_closed_visit","This visit is already closed; human review is required for a new booking."
         elif not choice:dec,reply="human_no_answer","No answer; log and request manual review, no visit confirmation."
         elif choice=="2":dec,reply="cancel","Visit cancelled. Thank you."
         elif choice in ("1","3"):dec,reply="collect","Please describe appliance problem, address landmark and exact preferred time slot."
@@ -178,11 +184,12 @@ def make_graph(db):
         if dec=="cancel":
             repl=db.release(v,"cancelled"); reason="Customer explicitly cancelled; eligible waiting-list customer accepted freed slot."
         elif dec.startswith("human"):
-            db.status(v,"human_review");reason=st["response"]
+            if dec!="human_closed_visit":db.status(v,"human_review")
+            reason=st["response"]
         elif d.opt_out:
             db.q("UPDATE customers SET do_not_call=1 WHERE id=?",(db.current(v)[0],));db.status(v,"human_review");dec="human_opt_out";reason="Suppressed future calls; existing booking requires manual review."
         elif d.urgent:
-            dec="human_urgent";db.status(v,"human_review");reason="Possible electrical hazard: stop using the appliance; disconnect only if safe; human urgently notified."
+            dec="human_urgent";db.status(v,"human_review");reason="Possible electrical hazard: stop using the appliance; disconnect only if safe; queued for urgent human review."
         elif d.unavailable:
             dec="human_unavailable";repl=db.release(v,"postponed");reason="Customer explicitly will not be home; release slot and arrange new visit manually."
         elif d.question and not st.get("faq_id"):
@@ -254,10 +261,19 @@ def main():
     for c in CASES:
         st=run_case(g,c,db);result=st["result"];result.update(case=c[0],expected=c[4],passed=result["decision"]==c[4],details=st.get("extracted"),faq_answer=st.get("faq_answer"));out.append(result);print(f"Case {c[0]}: {result['decision']} | {result['reason']} | {'PASS' if result['passed'] else 'FAIL'}")
     logs=list(db.mongo.find({"requires_human":True},{"_id":0}))
-    export={"mode":{"postgresql":"real" if db.pg else "SQLite schema simulation","mongodb":"real" if os.getenv("MONGODB_URI") else "mongomock","langsmith":"configured" if os.getenv("LANGSMITH_API_KEY") else "local decision logs (not LangSmith traces)"},"cases":out,"schedule":db.schedule(),"dispatch_ready":[x for x in db.schedule() if x["status"] in ("confirmed","waitlist_confirmed")],"human_logs":logs,"all_logs":list(db.mongo.find({},{"_id":0}))}
+    # Verify real SQL constraint using a cancelled visit and an occupied slot (not a duplicate primary key).
+    collision_rejected=False
+    try:
+        with db.transaction():
+            db.q("INSERT INTO final_schedule VALUES(?,?,?,?,?)",("V10","T1",TOMORROW,"09:00","confirmed"))
+    except (sqlite3.IntegrityError,psycopg.errors.UniqueViolation):
+        collision_rejected=True
+    assert collision_rejected
+    integrity={"duplicate_slot_rejected":collision_rejected,"call_response_count":db.q("SELECT count(*) FROM call_responses")[0][0],"outbox_delivered":db.q("SELECT count(*) FROM audit_outbox WHERE delivered=1")[0][0],"mongo_document_count":db.mongo.count_documents({}),"mongo_human_query_count":len(logs),"do_not_call_saved":bool(db.q("SELECT do_not_call FROM customers WHERE id='C08'")[0][0])}
+    export={"mode":{"postgresql":"real" if db.pg else "SQLite schema simulation","mongodb":"real" if os.getenv("MONGODB_URI") else "mongomock","langsmith":"configured" if os.getenv("LANGSMITH_API_KEY") else "local decision logs (not LangSmith traces)"},"integrity":integrity,"cases":out,"schedule":db.schedule(),"dispatch_ready":[x for x in db.schedule() if x["status"] in ("confirmed","waitlist_confirmed")],"human_logs":logs,"all_logs":list(db.mongo.find({},{"_id":0}))}
     (ROOT/"results").mkdir(exist_ok=True);(ROOT/"results/demo.json").write_text(json.dumps(export,ensure_ascii=False,indent=2))
     (ROOT/"docs/graph.mmd").write_text(g.get_graph().draw_mermaid())
     assert all(x["passed"] for x in out)
-    print("All",len(out),"scenario expectations passed; human cases",len(logs))
+    print("All",len(out),"scenario expectations passed; human cases",len(logs));print("Integrity:",integrity)
     for s in export["schedule"]:print(s)
 if __name__=="__main__":main()
