@@ -69,3 +69,6 @@ Set `AGENT_API_TOKEN` (local secret) and start `python serve.py`. Open http://12
 ### Additional verification
 - [Actual offline voice API route tests](results/http_e2e.json) and [reproducible verifier](verify_audio_api.py). Actual ASGI requests produced audio and transcript, then invoked the LangGraph decision path, replay, schedule and shift research. Local browser executable/download was unavailable; a separate GitHub browser regression is included.
 - [Three-minute submission walkthrough](media/Shramii-Voice-AI-Agent-Demo.mp4) (AI narration, measured outputs and company extension; no personal voice recording).
+
+### Hosted evaluator mode
+`python render_start.py` serves public, isolated fictional-data sessions (bounded and expiring). It executes the same actual graph and coverage engine but never connects to production databases. System/browser TTS is optional; genuine local Piper/Vosk voice inference remains in the separately tested local mode. No real phone calls or private voice recordings. Session isolation regression added (12 total local tests passed).
