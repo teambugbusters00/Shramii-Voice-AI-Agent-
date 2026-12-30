@@ -150,7 +150,7 @@ async function speak(text,sid=ctx.active){
  const clip=english&&Object.hasOwn(FIXED_CLONED_PROMPTS,text)&&FIXED_CLONED_PROMPTS[text];
  let source=clip?"/assets/voice/"+clip+".mp3":null,customURL=null,mode="fixed English prompt";
  if(!clip&&english&&sid&&ctx.health.dynamic_clone_configured){
-  if(label)label.textContent="Generating live AI-cloned voice…";if(liveVoice)liveStatus("Agent is generating voice…");
+  if(label)label.textContent="Preparing AI-cloned voice · may wait in the short queue…";if(liveVoice)liveStatus("Preparing voice · short queue if busy…");
   try{const response=await request("/v1/conversation/"+encodeURIComponent(sid)+"/voice/latest?stream=true",{method:"POST",timeoutMs:120000});if(response.headers.get("Content-Type")?.includes("application/x-ndjson")&&response.body){if(await playCloneStream(response,run,label,setSpeaking))return;deviceVoice();return}const blob=await response.blob();if(run!==speechRun)return;customURL=URL.createObjectURL(blob);source=customURL;mode="dynamic English reply"}catch(e){if(label)label.textContent="Dynamic clone unavailable, using device voice"}
  }
  if(run!==speechRun)return;

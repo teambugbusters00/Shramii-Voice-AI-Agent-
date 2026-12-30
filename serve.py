@@ -266,8 +266,12 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
                         except requests.RequestException:yield b'{"type":"error"}\n'
                         finally:r.close()
                     return StreamingResponse(lines(),media_type="application/x-ndjson",headers={"Cache-Control":"no-store","X-Voice-Source":"ai-cloned-live-stream","X-Accel-Buffering":"no"})
+                if getattr(r,"status_code",0)==429:
+                    r.close()
+                    raise HTTPException(429,"Voice queue full or wait expired; use device speech")
                 r.close()
             r=requests.post(base+"/synthesize",headers=headers,json={"text":text},timeout=110)
+            if getattr(r,"status_code",0)==429:raise HTTPException(429,"Voice queue full or wait expired; use device speech")
             if not r.ok or not r.headers.get("Content-Type","").startswith("audio/wav") or not r.content.startswith(b"RIFF") or len(r.content)>1200000:raise HTTPException(502,"Dynamic voice temporarily unavailable")
             refresh_idle_after_voice()
             return Response(r.content,media_type="audio/wav",headers={"Cache-Control":"no-store","X-Voice-Source":"ai-cloned-live"})

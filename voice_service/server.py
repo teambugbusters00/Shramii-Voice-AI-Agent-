@@ -8,8 +8,9 @@ from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
 from functools import lru_cache
 import numpy as np,soundfile as sf,sherpa_onnx
+from admission import VoiceAdmission
 BASE=Path(__file__).resolve().parent;M=BASE/'models';MODEL=M/'sherpa-onnx-zipvoice-distill-int8-zh-en-emilia'
-TOKEN=os.environ.get('SHIFTRELAY_VOICE_SERVICE_TOKEN','');guard=threading.Lock();started=time.monotonic();count=0
+TOKEN=os.environ.get('SHIFTRELAY_VOICE_SERVICE_TOKEN','');guard=VoiceAdmission();started=time.monotonic();count=0
 REF=BASE.parent/'web/assets/voice/confirmed.mp3'
 if not REF.exists():REF=BASE/'confirmed.mp3'
 CACHE=Path("/tmp/shiftrelay-voice-cache-v1");CACHE.mkdir(exist_ok=True)
@@ -71,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
   self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
  def do_GET(self):
   if self.path!='/health':return self.respond(404,b'{}')
-  self.respond(200,json.dumps({'status':'ok','reference':'AI-generated approved voice','model':'zipvoice-int8','configured':bool(TOKEN),'loaded':bool(runtime.cache_info().currsize)}).encode())
+  self.respond(200,json.dumps({'status':'ok','reference':'AI-generated approved voice','model':'zipvoice-int8','configured':bool(TOKEN),'loaded':bool(runtime.cache_info().currsize),'admission':guard.status()}).encode())
  def do_POST(self):
   global count
   if self.path not in ('/synthesize','/synthesize-stream'):return self.respond(404,b'{}')
@@ -79,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
   try:
    n=int(self.headers.get('Content-Length','0'));assert 0<n<=1600;d=json.loads(self.rfile.read(n));text=d['text'];assert isinstance(text,str) and 0<len(text)<=165 and re.fullmatch(r'[\x20-\x7E]+',text)
   except Exception:return self.respond(400,b'{"detail":"Invalid request"}')
-  if not guard.acquire(blocking=False):return self.respond(429,b'{"detail":"Voice service busy"}')
+  if not guard.acquire(timeout=12):return self.respond(429,b'{"detail":"Voice queue full or wait expired"}')
   try:
    if count>=50:return self.respond(429,b'{"detail":"Voice quota exhausted"}')
    count+=1;start=time.monotonic()

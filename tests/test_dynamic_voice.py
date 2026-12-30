@@ -37,3 +37,19 @@ def test_dynamic_voice_stream_proxy(monkeypatch):
     c=create();h={'Authorization':'Bearer test-key'};sid=c.post('/v1/conversation/start',headers=h,json={'visit_id':'V01'}).json()['session_id']
     result=c.post(f'/v1/conversation/{sid}/voice/latest?stream=true',headers=h)
     assert result.status_code==200 and result.headers['X-Voice-Source']=='ai-cloned-live-stream' and '"type":"done"' in result.text
+
+def test_voice_service_busy_is_not_retried_as_nonstream(monkeypatch):
+    monkeypatch.setenv('SHIFTRELAY_VOICE_SERVICE_URL','https://voice-engine.onrender.com');monkeypatch.setenv('SHIFTRELAY_VOICE_SERVICE_TOKEN','test-secret')
+    calls=[]
+    class Busy:
+        ok=False;status_code=429;headers={}
+        def close(self): pass
+    def post(url,**kw):
+        calls.append(url)
+        return Busy()
+    monkeypatch.setattr(serve.requests,'post',post)
+    c=create();h={'Authorization':'Bearer test-key'}
+    sid=c.post('/v1/conversation/start',headers=h,json={'visit_id':'V01'}).json()['session_id']
+    result=c.post(f'/v1/conversation/{sid}/voice/latest?stream=true',headers=h)
+    assert result.status_code==429
+    assert calls==['https://voice-engine.onrender.com/synthesize-stream']
