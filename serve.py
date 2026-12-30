@@ -1,5 +1,6 @@
 """ShiftRelay workspace API. All hosted review data is fictional; no outbound real calls."""
 import os,hmac,threading,tempfile,subprocess,json,secrets,copy
+import requests
 from pathlib import Path
 from typing import Optional,Literal
 from fastapi import FastAPI, HTTPException, Header, Depends, Request
@@ -16,6 +17,24 @@ from workspace_api import AgentConfig,webhook_secret,valid_signature,utcnow,audi
 
 ROOT=Path(__file__).parent
 MAX_EVENTS=100
+_asr_budget_lock=threading.Lock()
+_asr_requests=0
+
+def asr_available():return bool(os.getenv("GROQ_API_KEY"))
+
+def hosted_transcribe(data,language,media):
+    global _asr_requests
+    with _asr_budget_lock:
+        if _asr_requests>=20:raise HTTPException(429,"Public transcription budget exhausted; type your response instead")
+        _asr_requests+=1
+    suffix={"audio/webm":"webm","audio/ogg":"ogg","audio/wav":"wav","audio/x-wav":"wav","audio/mp4":"m4a","audio/mpeg":"mp3","audio/flac":"flac"}[media]
+    try:
+        r=requests.post("https://api.groq.com/openai/v1/audio/transcriptions",headers={"Authorization":"Bearer "+os.environ["GROQ_API_KEY"]},files={"file":("speech."+suffix,data,media)},data={"model":"whisper-large-v3-turbo","language":language,"response_format":"json"},timeout=20)
+        if r.status_code==429:raise HTTPException(429,"Speech service quota reached; type your response instead")
+        if not r.ok:raise HTTPException(502,"Speech provider rejected the audio; try text instead")
+        transcript=str(r.json().get("text","")).strip()[:500]
+        return {"transcript":transcript,"language":language,"provider":"groq_whisper","mean_word_confidence":None,"requires_transcript_confirmation":True}
+    except (requests.RequestException,ValueError):raise HTTPException(502,"Speech provider unavailable; type your response instead")
 class CallEvent(BaseModel):
     model_config=ConfigDict(extra="forbid")
     event_id:str=Field(min_length=1,max_length=64,pattern=r"^[A-Za-z0-9_-]+$")
@@ -42,7 +61,7 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
     app=FastAPI(title="ShiftRelay Voice Operations API",version="2.0.0",docs_url=None,redoc_url=None,openapi_url=None)
     knowledge_items=copy.deepcopy(FAQ)
     graph=make_graph(db,knowledge_items);lock=threading.RLock();conversations={};session_meta={}
-    config=AgentConfig()
+    config=AgentConfig();asr_count=0
     voice=PiperVoiceAdapter(tts_dir) if tts_dir else None
     speech=VoskAdapter(asr_dir) if asr_dir else None
     signing_key=webhook_secret(token)
@@ -86,7 +105,7 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
     @app.get("/",include_in_schema=False)
     def dashboard():return FileResponse(ROOT/"web/index.html",headers={"Cache-Control":"no-store"})
     @app.get("/health")
-    def health():return {"status":"ok","scope":"mock booking service","voice_enabled":voice is not None,"transcription_enabled":speech is not None,"public_mode":False,"api_version":"2.0"}
+    def health():return {"status":"ok","scope":"mock booking service","voice_enabled":voice is not None,"transcription_enabled":speech is not None or asr_available(),"public_mode":False,"api_version":"2.0"}
     @app.get("/v1/agent",dependencies=protected)
     def get_agent():
         with lock:return {"config":config.model_dump(),"safety":{"urgent_handoff":True,"opt_out":True,"double_booking_guard":True,"max_detail_extractions_per_call":1,"model_max_output_tokens":192},"model_mode":select_provider(config.model_provider),"providers":provider_status(),"scope":"per workspace; changes apply to new calls"}
@@ -198,13 +217,23 @@ def create_app(db,token,tts_dir=None,asr_dir=None):
             return Response(path.read_bytes(),media_type="audio/wav",headers={"Cache-Control":"no-store"})
     @app.post("/v1/transcribe/{language}",dependencies=protected)
     async def transcribe(language:Literal["hi","en"],request:Request):
-        if not speech:raise HTTPException(503,"Local offline Vosk model not configured")
-        if not request.headers.get("content-type","").startswith("audio/"):raise HTTPException(415,"Audio content type required")
+        nonlocal asr_count
+        cloud=not speech and asr_available()
+        if not speech and not cloud:raise HTTPException(503,"No speech transcription provider configured")
+        media=request.headers.get("content-type","").split(";")[0].lower()
+        allowed={"audio/webm","audio/ogg","audio/wav","audio/x-wav","audio/mp4","audio/mpeg","audio/flac"}
+        if media not in allowed:raise HTTPException(415,"Supported audio types: WebM, Ogg, WAV, MP4, MP3, FLAC")
+        if cloud and request.headers.get("x-audio-consent")!="confirmed":raise HTTPException(403,"Explicit audio processing consent required")
         data=bytearray()
         async for chunk in request.stream():
             data.extend(chunk)
-            if len(data)>5_000_000:raise HTTPException(413,"Maximum audio upload is 5 MB")
+            if len(data)>(2_000_000 if cloud else 5_000_000):raise HTTPException(413,"Audio upload too large")
         if not data:raise HTTPException(400,"Empty audio")
+        if cloud:
+            with lock:
+                if asr_count>=4:raise HTTPException(429,"Workspace transcription limit reached")
+                asr_count+=1
+            return await run_in_threadpool(hosted_transcribe,bytes(data),language,media)
         def work():
             with lock,tempfile.TemporaryDirectory() as tmp:
                 path=Path(tmp)/"input.audio";path.write_bytes(data)

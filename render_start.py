@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import JSONResponse
 from agent import Store
-from serve import create_app,PROMPT,DETAIL
+from serve import create_app,PROMPT,DETAIL,asr_available
 from twilio_trial import mount_twilio
 root=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 mount_twilio(root)
@@ -19,7 +19,7 @@ def clean():
 @root.get("/")
 def home():return FileResponse(Path(__file__).parent/"web/index.html",headers={"Cache-Control":"no-store"})
 @root.get("/health")
-def health():return {"status":"ok","mode":"isolated mock sandbox","public_mode":True,"voice_enabled":False,"transcription_enabled":False,"voice_output":"device speech synthesis optional; Piper/Vosk in local mode","api_version":"2.0"}
+def health():return {"status":"ok","mode":"isolated mock sandbox","public_mode":True,"voice_enabled":False,"transcription_enabled":asr_available(),"transcription_provider":"groq_whisper" if asr_available() else "browser","voice_output":"device speech synthesis optional; Piper/Vosk in local mode","api_version":"2.0"}
 @root.post("/sandbox/new")
 def session():
     with guard:

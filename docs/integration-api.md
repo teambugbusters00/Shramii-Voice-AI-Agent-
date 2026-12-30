@@ -58,3 +58,9 @@ Timestamps must be within five minutes. Identical event replays are safe; confli
 - Integrations/schema: `/v1/integrations`, `/v1/openapi`, `/v1/webhooks/inbound`, `/v1/webhooks/events`.
 
 Voice playground uses device speech recognition/synthesis when supported; offline Piper/Vosk are optional local adapters. Agent settings govern new sessions, with urgency, opt-out, uncertain availability and duplicate-slot safety rules always enforced. Groq/Gemini server-side structured proposals are optional; the deterministic fallback remains active. Public model usage has a per-process request budget (not a provider billing guarantee).
+
+## Hosted microphone transcription
+
+The Voice Playground offers press-to-record/stop via MediaRecorder in compatible HTTPS browsers. It captures at most 15 seconds, asks explicit consent before uploading, and sends supported audio to the configured Groq Whisper transcription endpoint. Review the transcript before submitting it as a conversation turn. Server audio uploads are capped at 2 MB, four cloud transcriptions per workspace and 20 per process. No recording is persisted in ShiftRelay. If permission, provider configuration or quota fails, type the response; the existing local Vosk mode remains available. Provider quotas/billing are governed by your Groq plan. The mock-provider regression proves request handling and consent, not real-world speech accuracy.
+
+Official source: https://console.groq.com/docs/speech-to-text
